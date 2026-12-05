@@ -17,6 +17,7 @@ declare
   aa uuid := gen_random_uuid();   -- admin A
   ud uuid := gen_random_uuid();   -- cidadão A que NÃO aceitou os termos
   sa uuid := gen_random_uuid();   -- super admin
+  sid uuid;                       -- apoiador de teste
   item_a uuid := gen_random_uuid();
   n int := 0;
   c int;
@@ -333,6 +334,50 @@ begin
   update items set status = 'active' where id = item_a;
   select count(*) into c from items where id = item_a and resolved_at is null;
   if c <> 1 then raise exception 'FALHOU: resolved_at não foi limpo ao reabrir'; end if; n := n + 1;
+
+
+  -- ---------- LIMITE DE REQUISIÇÕES (MÉTRICAS DE APOIADORES) ----------
+  reset role;
+  select id into sid from sponsors where tenant_id = ta limit 1;
+  insert into app_secrets (name, value_hash)
+    values ('metrics', encode(sha256(convert_to('segredo-de-teste', 'utf8')), 'hex'))
+    on conflict (name) do update set value_hash = excluded.value_hash;  -- desfeito no rollback final
+  set local role anon;
+  perform set_config('request.jwt.claims', '{"role":"anon"}', true);
+
+  perform sponsor_view(array[sid], 'segredo-errado', 'fp1');
+  select views_count into c from sponsors where id = sid;
+  if c <> 0 then raise exception 'FALHOU: visualização contada com segredo errado'; end if; n := n + 1;
+
+  perform sponsor_view(array[sid], 'segredo-de-teste', 'fp1');
+  select views_count into c from sponsors where id = sid;
+  if c <> 1 then raise exception 'FALHOU: visualização válida não foi contada (%)', c; end if; n := n + 1;
+
+  perform sponsor_view(array[sid], 'segredo-de-teste', 'fp1');
+  select views_count into c from sponsors where id = sid;
+  if c <> 1 then raise exception 'FALHOU: mesma pessoa contou visualização repetida (%)', c; end if; n := n + 1;
+
+  perform sponsor_view(array[sid], 'segredo-de-teste', 'fp2');
+  select views_count into c from sponsors where id = sid;
+  if c <> 2 then raise exception 'FALHOU: outra pessoa deveria contar (%)', c; end if; n := n + 1;
+
+  perform sponsor_click(sid, 'segredo-errado', 'fp3');
+  select clicks_count into c from sponsors where id = sid;
+  if c <> 0 then raise exception 'FALHOU: clique contado com segredo errado'; end if; n := n + 1;
+
+  perform sponsor_click(sid, 'segredo-de-teste', 'fp1');
+  perform sponsor_click(sid, 'segredo-de-teste', 'fp1');
+  select clicks_count into c from sponsors where id = sid;
+  if c <> 1 then raise exception 'FALHOU: cliques repetidos da mesma pessoa contaram (%)', c; end if; n := n + 1;
+
+  begin perform sponsor_click(sid); ok := true; exception when others then ok := false; end;
+  if ok then raise exception 'FALHOU: versão antiga e sem proteção de sponsor_click ainda existe'; end if; n := n + 1;
+
+  begin perform 1 from app_secrets limit 1; ok := true; exception when others then ok := false; end;
+  if ok then raise exception 'FALHOU: anon lê app_secrets'; end if; n := n + 1;
+
+  begin perform 1 from sponsor_events limit 1; ok := true; exception when others then ok := false; end;
+  if ok then raise exception 'FALHOU: anon lê sponsor_events'; end if; n := n + 1;
 
   reset role;
   raise exception 'OK: todos os % testes de isolamento passaram (dados de teste desfeitos)', n;

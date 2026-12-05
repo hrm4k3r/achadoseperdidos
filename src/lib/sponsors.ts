@@ -1,4 +1,5 @@
 import { createServerSupabase } from "@/lib/supabase/server";
+import { metricsContext } from "@/lib/metrics";
 
 export type Sponsor = {
   id: string; company_name: string; logo_url: string | null; banner_url: string | null;
@@ -21,6 +22,9 @@ export async function getActiveSponsors(tenantId: string, slot: Sponsor["slot"])
     .or(`starts_at.is.null,starts_at.lte.${now}`)
     .or(`ends_at.is.null,ends_at.gte.${now}`);
   const list = (data ?? []) as Sponsor[];
-  if (list.length) await supabase.rpc("sponsor_view", { p_ids: list.map((s) => s.id) });
+  if (list.length) {
+    const { secret, fp } = await metricsContext();
+    if (secret) await supabase.rpc("sponsor_view", { p_ids: list.map((s) => s.id), p_secret: secret, p_fp: fp });
+  }
   return list;
 }
