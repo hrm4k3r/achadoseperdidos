@@ -1,22 +1,13 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { createServerSupabase } from "@/lib/supabase/server";
-import { getTenant } from "@/lib/tenant";
+import { getAdminContext } from "@/lib/admin";
 
 export type AdminState = { error?: string; ok?: boolean };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const HTTP = /^https?:\/\/\S+$/i;
 
-async function ctx() {
-  const tenant = await getTenant();
-  const supabase = await createServerSupabase();
-  const { data: auth } = await supabase.auth.getUser();
-  if (!tenant || !auth.user) return null;
-  const { data: me } = await supabase.from("users").select("role,tenant_id").eq("id", auth.user.id).maybeSingle();
-  const ok = me?.role === "super_admin" || (me?.role === "tenant_admin" && me.tenant_id === tenant.id);
-  return ok ? { tenant, supabase } : null;
-}
+const ctx = getAdminContext;
 
 const text = (f: FormData, k: string, max = 200) => String(f.get(k) ?? "").trim().slice(0, max) || null;
 

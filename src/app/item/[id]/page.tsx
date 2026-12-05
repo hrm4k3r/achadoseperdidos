@@ -7,6 +7,10 @@ import { formatDate, photoUrl, TYPE_LABEL, whatsappShareUrl } from "@/lib/format
 import { decideClaim, resolveItem } from "@/app/actions";
 import Header from "@/components/Header";
 import ClaimForm from "./ClaimForm";
+import ReportForm from "./ReportForm";
+import TermsGate from "@/components/TermsGate";
+import SuspendedNotice from "@/components/SuspendedNotice";
+import { getAccountStatus } from "@/lib/account";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -43,7 +47,8 @@ async function load(id: string) {
     ? await supabase.from("claims").select("*").eq("item_id", id).order("created_at")
     : { data: [] };
 
-  return { tenant, user, item: item as Item, images: images ?? [], claims: (claims ?? []) as Claim[] };
+  const account = await getAccountStatus(supabase);
+  return { tenant, user, account, item: item as Item, images: images ?? [], claims: (claims ?? []) as Claim[] };
 }
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
@@ -84,7 +89,7 @@ export default async function ItemPage({
     );
   }
 
-  const { user, images, claims } = data as Required<typeof data> & { item: Item };
+  const { user, images, claims, account } = data as Required<typeof data> & { item: Item };
   const isOwner = !!user && item.user_id === user.id;
   const myClaim = claims.find((c) => c.claimant_user_id === user?.id);
   const origin = await getOrigin();
@@ -205,7 +210,19 @@ export default async function ItemPage({
             )}
           </section>
         ) : (
-          canClaim && <ClaimForm itemId={item.id} type={item.type} question={item.verification_question ?? null} />
+          canClaim && (account?.suspended ? <SuspendedNotice reason={account.suspendedReason} />
+            : !account?.termsAccepted ? <TermsGate />
+            : <ClaimForm itemId={item.id} type={item.type} question={item.verification_question ?? null} />)
+        )}
+
+        {!isOwner && item.status !== "resolved" && (
+          <div className="border-t border-gray-200 pt-3">
+            {!user ? (
+              <Link href={`/login?next=/item/${item.id}`} className="text-sm text-gray-600 underline">Entre para denunciar este anúncio</Link>
+            ) : account?.suspended ? null : !account?.termsAccepted ? null : (
+              <ReportForm itemId={item.id} />
+            )}
+          </div>
         )}
       </main>
     </>

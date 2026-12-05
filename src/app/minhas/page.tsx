@@ -4,6 +4,8 @@ import { getTenant } from "@/lib/tenant";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { formatDate, TYPE_LABEL } from "@/lib/format";
 import Header from "@/components/Header";
+import SuspendedNotice from "@/components/SuspendedNotice";
+import { getAccountStatus } from "@/lib/account";
 
 const STATUS = { active: "Ativo", claimed: "Em andamento", resolved: "Resolvido", archived: "Arquivado" } as const;
 
@@ -21,10 +23,12 @@ export default async function MinhasPage() {
     .from("claims").select("id,status,item_id,items(title)")
     .eq("claimant_user_id", auth.user.id).eq("tenant_id", tenant.id).order("created_at", { ascending: false });
 
+  const account = await getAccountStatus(supabase);
   return (
     <>
       <Header tenant={tenant} />
       <main className="mx-auto max-w-3xl space-y-8 p-4">
+        {account?.suspended && <SuspendedNotice reason={account.suspendedReason} />}
         <section>
           <h1 className="mb-3 text-xl font-bold">Minhas ocorrências</h1>
           {!items?.length && <p className="text-gray-600">Você ainda não publicou nada.</p>}

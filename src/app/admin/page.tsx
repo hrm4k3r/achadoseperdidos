@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getTenant } from "@/lib/tenant";
 import { createServerSupabase } from "@/lib/supabase/server";
@@ -42,6 +43,8 @@ export default async function AdminPage() {
     );
   }
 
+  const { count: openReports } = await supabase
+    .from("reports").select("id", { count: "exact", head: true }).eq("tenant_id", tenant.id).eq("status", "open");
   const { data: points } = await supabase.from("dropoff_points").select("*").eq("tenant_id", tenant.id).order("business_name");
   const { data: sponsors } = await supabase.from("sponsors").select("*").eq("tenant_id", tenant.id).order("company_name");
 
@@ -49,7 +52,12 @@ export default async function AdminPage() {
     <>
       <Header tenant={tenant} />
       <main className="mx-auto max-w-4xl space-y-10 p-4">
-        <h1 className="text-2xl font-bold">Administração · {tenant.city}</h1>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h1 className="text-2xl font-bold">Administração · {tenant.city}</h1>
+          <Link href="/admin/denuncias" className="rounded border border-gray-300 px-3 py-2 text-sm font-semibold">
+            Denúncias {openReports ? `(${openReports})` : ""}
+          </Link>
+        </div>
 
         <section className="space-y-3">
           <h2 className="text-xl font-semibold">Pontos de Apoio</h2>

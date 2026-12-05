@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { getTenant } from "@/lib/tenant";
+import { REPORT_REASONS, type ReportReason } from "@/lib/rules";
 
 export type FormState = { error?: string; ok?: boolean };
 
@@ -71,4 +72,35 @@ export async function resolveItem(formData: FormData) {
   await supabase.from("items").update({ status: "resolved" }).eq("id", itemId);
   revalidatePath("/");
   redirect("/minhas");
+}
+
+export async function acceptTerms(formData: FormData) {
+  if (formData.get("accept") !== "on") return;
+  const supabase = await createServerSupabase();
+  const { data: auth } = await supabase.auth.getUser();
+  if (!auth.user) return;
+  await supabase.from("users").update({ terms_accepted_at: new Date().toISOString() }).eq("id", auth.user.id);
+  revalidatePath("/", "layout");
+}
+
+export async function createReport(_prev: FormState, formData: FormData): Promise<FormState> {
+  const itemId = String(formData.get("itemId") ?? "");
+  const reason = String(formData.get("reason") ?? "") as ReportReason;
+  const details = String(formData.get("details") ?? "").trim().slice(0, 500);
+  if (!UUID.test(itemId) || !(reason in REPORT_REASONS)) return { error: "Escolha um motivo." };
+
+  const tenant = await getTenant();
+  const supabase = await createServerSupabase();
+  const { data: auth } = await supabase.auth.getUser();
+  if (!tenant || !auth.user) return { error: "Entre na sua conta para denunciar." };
+
+  const { error } = await supabase.from("reports").insert({
+    tenant_id: tenant.id, item_id: itemId, reporter_user_id: auth.user.id, reason, details: details || null,
+  });
+  if (error) {
+    if (error.code === "23505") return { error: "Você já denunciou este item." };
+    if (error.code === "42501") return { error: "Não foi possível denunciar. Aceite os termos de uso e verifique se sua conta está ativa." };
+    return { error: "Não foi possível enviar a denúncia. Tente novamente." };
+  }
+  return { ok: true };
 }

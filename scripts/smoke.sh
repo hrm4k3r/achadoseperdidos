@@ -24,16 +24,18 @@ body(){ cat /tmp/smoke.out; }
 U="${NEXT_PUBLIC_SUPABASE_URL:-}"; K="${NEXT_PUBLIC_SUPABASE_ANON_KEY:-}"
 TA=$(curl -s "$U/rest/v1/tenants?slug=eq.$A&select=id" -H "apikey: $K" | grep -o '[0-9a-f-]\{36\}' | head -1)
 ITEM=$(curl -s "$U/rest/v1/public_items?tenant_id=eq.$TA&select=id&limit=1" -H "apikey: $K" | grep -o '[0-9a-f-]\{36\}' | head -1)
-echo "Cidade A=$A ($TA)  item de A=$ITEM"
+name_of(){ curl -s "$U/rest/v1/tenants?slug=eq.$1&select=name" -H "apikey: $K" | sed -E 's/.*"name":"([^"]*)".*/\1/'; }
+NA=$(name_of $A); NB=$(name_of $B)
+echo "Cidade A=$A \"$NA\" ($TA)  Cidade B=$B \"$NB\"  item de A=${ITEM:-nenhum}"
 
 echo "== Temas e vitrines"
-fetch $A / >/dev/null; body | grep -q "Achados Cidade A" && ok "home A mostra Cidade A" || bad "home A"
+fetch $A / >/dev/null; body | grep -q "$NA" && ok "home A mostra $NA" || bad "home A"
 CA=$(body | grep -o -- '--primary:#[0-9a-f]*' | head -1)
-fetch $B / >/dev/null; body | grep -q "Achados Cidade B" && ok "home B mostra Cidade B" || bad "home B"
+fetch $B / >/dev/null; body | grep -q "$NB" && ok "home B mostra $NB" || bad "home B"
 CB=$(body | grep -o -- '--primary:#[0-9a-f]*' | head -1)
 [ -n "$CA" ] && [ "$CA" != "$CB" ] && ok "cores diferentes por cidade ($CA vs $CB)" || bad "cores iguais ($CA vs $CB)"
 
-if [ -n "$ITEM" ]; then
+if [ -z "$ITEM" ]; then echo "== Isolamento do item: PULADO (cidade A sem itens publicados)"; else
   echo "== Isolamento do item de A"
   check "item na cidade A responde 200" 200 "$(fetch $A /item/$ITEM)"
   fetch $B /item/$ITEM >/dev/null; body | grep -q "Item não encontrado" && ok "item de A não aparece na cidade B" || bad "item de A vazou para B"
@@ -45,8 +47,8 @@ fi
 echo "== PWA"
 fetch $A /manifest.webmanifest >/dev/null; M_A=$(body)
 fetch $B /manifest.webmanifest >/dev/null; M_B=$(body)
-echo "$M_A" | grep -q "Achados Cidade A" && ok "manifest de A" || bad "manifest de A"
-echo "$M_B" | grep -q "Achados Cidade B" && ok "manifest de B" || bad "manifest de B"
+echo "$M_A" | grep -q "$NA" && ok "manifest de A" || bad "manifest de A"
+echo "$M_B" | grep -q "$NB" && ok "manifest de B" || bad "manifest de B"
 [ "$(echo "$M_A" | grep -o '"theme_color":"[^"]*"')" != "$(echo "$M_B" | grep -o '"theme_color":"[^"]*"')" ] && ok "theme_color por cidade" || bad "theme_color igual"
 check "ícone 192" 200 "$(fetch $A /pwa-icon/192)"
 check "ícone 512 maskable" 200 "$(fetch $A '/pwa-icon/512?maskable=1')"

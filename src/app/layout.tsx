@@ -30,7 +30,12 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     <html lang="pt-BR">
       <body style={style}>
         {tenant ? (
-          children
+          <>
+            {children}
+            <footer className="mx-auto mt-10 max-w-5xl px-4 pb-8 text-center text-xs text-gray-500">
+              <a href="/termos" className="underline">Termos de Uso e Privacidade</a>
+            </footer>
+          </>
         ) : (
           <main className="mx-auto max-w-xl p-8">
             <h1 className="text-2xl font-bold">Cidade não encontrada</h1>

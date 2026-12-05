@@ -14,6 +14,8 @@ declare
   ua2 uuid := gen_random_uuid();  -- outro cidadão A
   ub uuid := gen_random_uuid();   -- cidadão B
   ba uuid := gen_random_uuid();   -- admin B
+  aa uuid := gen_random_uuid();   -- admin A
+  ud uuid := gen_random_uuid();   -- cidadão A que NÃO aceitou os termos
   item_a uuid := gen_random_uuid();
   n int := 0;
   c int;
@@ -30,8 +32,11 @@ begin
     (ua,  '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'ua@zz.test',  jsonb_build_object('tenant_id', ta)),
     (ua2, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'ua2@zz.test', jsonb_build_object('tenant_id', ta)),
     (ub,  '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'ub@zz.test',  jsonb_build_object('tenant_id', tb)),
-    (ba,  '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'ba@zz.test',  jsonb_build_object('tenant_id', tb));
-  update users set role = 'tenant_admin' where id = ba;
+    (ba,  '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'ba@zz.test',  jsonb_build_object('tenant_id', tb)),
+    (aa,  '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'aa@zz.test',  jsonb_build_object('tenant_id', ta)),
+    (ud,  '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'ud@zz.test',  jsonb_build_object('tenant_id', ta));
+  update users set role = 'tenant_admin' where id in (ba, aa);
+  update users set terms_accepted_at = now() where id in (ua, ua2, ub, ba, aa); -- ud fica sem aceite
 
   insert into items (id, tenant_id, user_id, type, category, title, verification_question, hide_photo_publicly)
     values (item_a, ta, ua, 'found', 'Carteiras/Bolsas', 'Carteira de teste', 'Qual a cor?', false);
@@ -155,6 +160,94 @@ begin
   update claims set status = 'approved', owner_message = 'ok' where item_id = item_a;
   get diagnostics c = row_count;
   if c <> 1 then raise exception 'FALHOU: dono não consegue aprovar a reivindicação'; end if; n := n + 1;
+
+
+  -- ---------- TERMOS, DENÚNCIAS E SUSPENSÃO ----------
+  reset role;
+  set local role authenticated;
+  perform set_config('request.jwt.claims', json_build_object('sub', ud, 'role', 'authenticated')::text, true);
+
+  begin insert into items (tenant_id, user_id, type, category, title) values (ta, ud, 'lost', 'Outros', 'sem termos'); ok := true;
+  exception when others then ok := false; end;
+  if ok then raise exception 'FALHOU: usuário que não aceitou os termos consegue publicar'; end if; n := n + 1;
+
+  reset role;
+  set local role authenticated;
+  perform set_config('request.jwt.claims', json_build_object('sub', ub, 'role', 'authenticated')::text, true);
+
+  begin insert into reports (tenant_id, item_id, reporter_user_id, reason) values (ta, item_a, ub, 'spam'); ok := true;
+  exception when others then ok := false; end;
+  if ok then raise exception 'FALHOU: usuário de B denuncia item da cidade A'; end if; n := n + 1;
+
+  reset role;
+  set local role authenticated;
+  perform set_config('request.jwt.claims', json_build_object('sub', ua2, 'role', 'authenticated')::text, true);
+
+  begin insert into reports (tenant_id, item_id, reporter_user_id, reason, details) values (ta, item_a, ua2, 'golpe', 'teste'); ok := true;
+  exception when others then ok := false; end;
+  if not ok then raise exception 'FALHOU: cidadão de A não consegue denunciar item da própria cidade'; end if; n := n + 1;
+
+  begin insert into reports (tenant_id, item_id, reporter_user_id, reason) values (ta, item_a, ua2, 'spam'); ok := true;
+  exception when others then ok := false; end;
+  if ok then raise exception 'FALHOU: denúncia duplicada permitida'; end if; n := n + 1;
+
+  begin insert into reports (tenant_id, item_id, reporter_user_id, reason) values (ta, item_a, ua2, 'motivo-invalido'); ok := true;
+  exception when others then ok := false; end;
+  if ok then raise exception 'FALHOU: motivo de denúncia inválido aceito'; end if; n := n + 1;
+
+  select count(*) into c from reports;
+  if c <> 0 then raise exception 'FALHOU: cidadão lê denúncias (% linhas)', c; end if; n := n + 1;
+
+  -- admin da cidade B não vê nem modera a cidade A
+  reset role;
+  set local role authenticated;
+  perform set_config('request.jwt.claims', json_build_object('sub', ba, 'role', 'authenticated')::text, true);
+
+  select count(*) into c from reports where tenant_id = ta;
+  if c <> 0 then raise exception 'FALHOU: admin de B lê denúncias da cidade A'; end if; n := n + 1;
+
+  begin perform moderation_suspend_user(ua2, 'invasão'); ok := true; exception when others then ok := false; end;
+  if ok then raise exception 'FALHOU: admin de B suspende usuário da cidade A'; end if; n := n + 1;
+
+  -- admin da cidade A modera
+  reset role;
+  set local role authenticated;
+  perform set_config('request.jwt.claims', json_build_object('sub', aa, 'role', 'authenticated')::text, true);
+
+  select count(*) into c from reports where tenant_id = ta and status = 'open';
+  if c <> 1 then raise exception 'FALHOU: admin de A deveria ver 1 denúncia aberta (viu %)', c; end if; n := n + 1;
+
+  begin perform moderation_suspend_user(ba, 'tentativa'); ok := true; exception when others then ok := false; end;
+  if ok then raise exception 'FALHOU: admin de A suspende usuário de outra cidade'; end if; n := n + 1;
+
+  begin perform moderation_suspend_user(ua2, 'violação dos termos'); ok := true; exception when others then ok := false; end;
+  if not ok then raise exception 'FALHOU: admin de A não consegue suspender usuário da própria cidade'; end if; n := n + 1;
+
+  -- usuário suspenso
+  reset role;
+  set local role authenticated;
+  perform set_config('request.jwt.claims', json_build_object('sub', ua2, 'role', 'authenticated')::text, true);
+
+  begin insert into items (tenant_id, user_id, type, category, title) values (ta, ua2, 'lost', 'Outros', 'suspenso'); ok := true;
+  exception when others then ok := false; end;
+  if ok then raise exception 'FALHOU: usuário suspenso consegue publicar'; end if; n := n + 1;
+
+  begin update users set suspended_at = null where id = ua2; ok := true; exception when others then ok := false; end;
+  if ok then raise exception 'FALHOU: usuário suspenso consegue se reativar'; end if; n := n + 1;
+
+  -- reativação pelo admin
+  reset role;
+  set local role authenticated;
+  perform set_config('request.jwt.claims', json_build_object('sub', aa, 'role', 'authenticated')::text, true);
+  begin perform moderation_unsuspend_user(ua2); ok := true; exception when others then ok := false; end;
+  if not ok then raise exception 'FALHOU: admin de A não consegue reativar usuário'; end if; n := n + 1;
+
+  reset role;
+  set local role authenticated;
+  perform set_config('request.jwt.claims', json_build_object('sub', ua2, 'role', 'authenticated')::text, true);
+  begin insert into items (tenant_id, user_id, type, category, title) values (ta, ua2, 'lost', 'Outros', 'reativado'); ok := true;
+  exception when others then ok := false; end;
+  if not ok then raise exception 'FALHOU: usuário reativado não consegue publicar'; end if; n := n + 1;
 
   reset role;
   raise exception 'OK: todos os % testes de isolamento passaram (dados de teste desfeitos)', n;
