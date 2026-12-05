@@ -249,6 +249,29 @@ begin
   exception when others then ok := false; end;
   if not ok then raise exception 'FALHOU: usuário reativado não consegue publicar'; end if; n := n + 1;
 
+
+  -- ---------- EDIÇÃO DE BAIRROS ----------
+  reset role;
+  set local role authenticated;
+  perform set_config('request.jwt.claims', json_build_object('sub', ub, 'role', 'authenticated')::text, true);
+  begin perform update_tenant_neighborhoods(tb, array['X']); ok := true; exception when others then ok := false; end;
+  if ok then raise exception 'FALHOU: cidadão edita bairros'; end if; n := n + 1;
+
+  reset role;
+  set local role authenticated;
+  perform set_config('request.jwt.claims', json_build_object('sub', ba, 'role', 'authenticated')::text, true);
+  begin perform update_tenant_neighborhoods(ta, array['X']); ok := true; exception when others then ok := false; end;
+  if ok then raise exception 'FALHOU: admin de B edita bairros da cidade A'; end if; n := n + 1;
+  begin perform update_tenant_neighborhoods(tb, array['Centro', '']); ok := true; exception when others then ok := false; end;
+  if ok then raise exception 'FALHOU: bairro vazio aceito'; end if; n := n + 1;
+  begin perform update_tenant_neighborhoods(tb, array['Centro','Novo Bairro']); ok := true; exception when others then ok := false; end;
+  if not ok then raise exception 'FALHOU: admin de B não edita bairros da própria cidade'; end if; n := n + 1;
+  select count(*) into c from tenants where id = tb and neighborhoods = array['Centro','Novo Bairro'];
+  if c <> 1 then raise exception 'FALHOU: bairros não foram gravados'; end if; n := n + 1;
+  begin update tenants set slug = 'hackeado' where id = tb; ok := true; exception when others then ok := false; end;
+  get diagnostics c = row_count;
+  if ok and c <> 0 then raise exception 'FALHOU: admin de B altera o slug do tenant'; end if; n := n + 1;
+
   reset role;
   raise exception 'OK: todos os % testes de isolamento passaram (dados de teste desfeitos)', n;
 end $$;

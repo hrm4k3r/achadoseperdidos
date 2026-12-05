@@ -5,6 +5,7 @@ import { createServerSupabase } from "@/lib/supabase/server";
 import Header from "@/components/Header";
 import DropoffForm from "./DropoffForm";
 import SponsorForm from "./SponsorForm";
+import NeighborhoodsForm from "./NeighborhoodsForm";
 import { deleteRow, toggleRow } from "./actions";
 
 export const metadata = { title: "Administração" };
@@ -58,6 +59,11 @@ export default async function AdminPage() {
             Denúncias {openReports ? `(${openReports})` : ""}
           </Link>
         </div>
+
+        <section className="space-y-3">
+          <h2 className="text-xl font-semibold">Bairros da cidade</h2>
+          <NeighborhoodsForm current={tenant.neighborhoods ?? []} />
+        </section>
 
         <section className="space-y-3">
           <h2 className="text-xl font-semibold">Pontos de Apoio</h2>

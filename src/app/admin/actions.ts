@@ -67,3 +67,24 @@ export async function deleteRow(f: FormData) {
   await c.supabase.from(table).delete().eq("id", id).eq("tenant_id", c.tenant.id);
   revalidatePath("/admin"); revalidatePath("/pontos");
 }
+
+/** Substitui a lista de bairros da cidade (um por linha). */
+export async function updateNeighborhoods(_p: AdminState, f: FormData): Promise<AdminState> {
+  const c = await ctx();
+  if (!c) return { error: "Sem permissão." };
+  const seen = new Set<string>();
+  const list: string[] = [];
+  for (const raw of String(f.get("neighborhoods") ?? "").split(/\r?\n/)) {
+    const name = raw.replace(/\s+/g, " ").trim();
+    if (!name || seen.has(name.toLowerCase())) continue;
+    if (name.length > 60) return { error: `"${name.slice(0, 20)}…" passa de 60 caracteres.` };
+    seen.add(name.toLowerCase());
+    list.push(name);
+  }
+  if (list.length === 0) return { error: "Informe pelo menos um bairro." };
+  if (list.length > 60) return { error: "No máximo 60 bairros." };
+  const { error } = await c.supabase.rpc("update_tenant_neighborhoods", { p_tenant: c.tenant.id, p_list: list });
+  if (error) return { error: "Não foi possível salvar. Tente novamente." };
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
