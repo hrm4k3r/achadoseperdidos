@@ -29,7 +29,12 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     <html lang="pt-BR">
       <body style={style}>
-        {tenant ? (
+        {tenant?.plan_status === "suspended" ? (
+          <main className="mx-auto max-w-xl p-8">
+            <h1 className="text-2xl font-bold">Serviço temporariamente indisponível</h1>
+            <p className="mt-2">O {tenant.name} está fora do ar no momento. Tente novamente mais tarde.</p>
+          </main>
+        ) : tenant ? (
           <>
             {children}
             <footer className="mx-auto mt-10 max-w-5xl px-4 pb-8 text-center text-xs text-gray-500">

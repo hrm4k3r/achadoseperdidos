@@ -16,6 +16,7 @@ declare
   ba uuid := gen_random_uuid();   -- admin B
   aa uuid := gen_random_uuid();   -- admin A
   ud uuid := gen_random_uuid();   -- cidadão A que NÃO aceitou os termos
+  sa uuid := gen_random_uuid();   -- super admin
   item_a uuid := gen_random_uuid();
   n int := 0;
   c int;
@@ -34,8 +35,10 @@ begin
     (ub,  '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'ub@zz.test',  jsonb_build_object('tenant_id', tb)),
     (ba,  '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'ba@zz.test',  jsonb_build_object('tenant_id', tb)),
     (aa,  '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'aa@zz.test',  jsonb_build_object('tenant_id', ta)),
-    (ud,  '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'ud@zz.test',  jsonb_build_object('tenant_id', ta));
+    (ud,  '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'ud@zz.test',  jsonb_build_object('tenant_id', ta)),
+    (sa,  '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'sa@zz.test',  jsonb_build_object('tenant_id', ta));
   update users set role = 'tenant_admin' where id in (ba, aa);
+  update users set role = 'super_admin' where id = sa;
   update users set terms_accepted_at = now() where id in (ua, ua2, ub, ba, aa); -- ud fica sem aceite
 
   insert into items (id, tenant_id, user_id, type, category, title, verification_question, hide_photo_publicly)
@@ -271,6 +274,34 @@ begin
   begin update tenants set slug = 'hackeado' where id = tb; ok := true; exception when others then ok := false; end;
   get diagnostics c = row_count;
   if ok and c <> 0 then raise exception 'FALHOU: admin de B altera o slug do tenant'; end if; n := n + 1;
+
+
+  -- ---------- SUPER ADMIN ----------
+  reset role;
+  set local role authenticated;
+  perform set_config('request.jwt.claims', json_build_object('sub', aa, 'role', 'authenticated')::text, true);
+  begin perform super_set_user_role('ud@zz.test', ta, 'tenant_admin'); ok := true; exception when others then ok := false; end;
+  if ok then raise exception 'FALHOU: admin de cidade usa a função de super admin'; end if; n := n + 1;
+  begin insert into tenants (name, city, state, slug) values ('x', 'x', 'SP', 'zz-invasao'); ok := true; exception when others then ok := false; end;
+  if ok then raise exception 'FALHOU: admin de cidade cria tenant'; end if; n := n + 1;
+
+  reset role;
+  set local role authenticated;
+  perform set_config('request.jwt.claims', json_build_object('sub', sa, 'role', 'authenticated')::text, true);
+  begin insert into tenants (name, city, state, slug) values ('Teste C', 'C', 'MG', 'zz-test-c'); ok := true; exception when others then ok := false; end;
+  if not ok then raise exception 'FALHOU: super admin não cria tenant'; end if; n := n + 1;
+  begin insert into tenants (name, city, state, slug) values ('Ruim', 'R', 'MG', 'Slug Inválido!'); ok := true; exception when others then ok := false; end;
+  if ok then raise exception 'FALHOU: slug inválido aceito'; end if; n := n + 1;
+  begin insert into tenants (name, city, state, slug, primary_color) values ('Ruim', 'R', 'MG', 'zz-cor', 'vermelho'); ok := true; exception when others then ok := false; end;
+  if ok then raise exception 'FALHOU: cor inválida aceita'; end if; n := n + 1;
+  begin perform super_set_user_role('ud@zz.test', ta, 'super_admin'); ok := true; exception when others then ok := false; end;
+  if ok then raise exception 'FALHOU: super admin consegue criar outro super admin pela função'; end if; n := n + 1;
+  begin ok := super_set_user_role('ud@zz.test', ta, 'tenant_admin'); exception when others then ok := false; end;
+  if not ok then raise exception 'FALHOU: super admin não promove usuário a admin da cidade'; end if; n := n + 1;
+  begin ok := super_set_user_role('ud@zz.test', tb, 'tenant_admin'); exception when others then ok := false; end;
+  if ok then raise exception 'FALHOU: promoveu usuário numa cidade que não é a dele'; end if; n := n + 1;
+  select count(*) into c from users where id = ud and role = 'tenant_admin';
+  if c <> 1 then raise exception 'FALHOU: papel não foi gravado'; end if; n := n + 1;
 
   reset role;
   raise exception 'OK: todos os % testes de isolamento passaram (dados de teste desfeitos)', n;
