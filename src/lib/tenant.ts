@@ -51,19 +51,53 @@ export function normalizeHost(host: string): string {
   return host.toLowerCase().replace(/:\d+$/, "");
 }
 
-/** Resolve o tenant a partir do Host: domínio customizado ou subdomínio do domínio raiz. */
-export async function resolveTenant(rawHost: string): Promise<Tenant | null> {
+function client() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  return url && key ? createClient(url, key) : null;
+}
+
+async function bySlug(slug: string): Promise<Tenant | null> {
+  const clean = slug.toLowerCase().replace(/[^a-z0-9-]/g, "");
+  const supabase = client();
+  if (!supabase) return DEV_TENANTS[clean] ?? null;
+  const { data } = await supabase.from("tenants").select("*").eq("slug", clean).maybeSingle();
+  return (data as Tenant | null) ?? null;
+}
+
+/**
+ * Resolve o tenant a partir do Host: domínio customizado ou subdomínio do domínio raiz.
+ * Fallback (útil em *.vercel.app, sem subdomínios): `override` (cookie/query) se
+ * ALLOW_TENANT_OVERRIDE=true, senão DEFAULT_TENANT_SLUG.
+ */
+export async function resolveTenant(rawHost: string, override?: string | null): Promise<Tenant | null> {
   const host = normalizeHost(rawHost);
   const sub = host.endsWith(`.${ROOT_DOMAIN}`) ? host.slice(0, -(ROOT_DOMAIN.length + 1)) : null;
 
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!url || !key) return sub ? (DEV_TENANTS[sub] ?? null) : null;
+  const supabase = client();
+  let found: Tenant | null = null;
+  if (!supabase) {
+    found = sub ? (DEV_TENANTS[sub] ?? null) : null;
+  } else {
+    const safeHost = host.replace(/[^a-z0-9.-]/g, "");
+    const safeSub = sub?.replace(/[^a-z0-9-]/g, "");
+    const filter = safeSub ? `slug.eq.${safeSub},custom_domain.eq.${safeHost}` : `custom_domain.eq.${safeHost}`;
+    const { data } = await supabase.from("tenants").select("*").or(filter).limit(1).maybeSingle();
+    found = (data as Tenant | null) ?? null;
+  }
+  if (found) return found;
 
-  const supabase = createClient(url, key);
-  const filter = sub
-    ? `slug.eq.${sub.replace(/[^a-z0-9-]/g, "")},custom_domain.eq.${host.replace(/[^a-z0-9.-]/g, "")}`
-    : `custom_domain.eq.${host.replace(/[^a-z0-9.-]/g, "")}`;
-  const { data } = await supabase.from("tenants").select("*").or(filter).limit(1).maybeSingle();
-  return (data as Tenant | null) ?? null;
+  if (override && process.env.ALLOW_TENANT_OVERRIDE === "true") {
+    const t = await bySlug(override);
+    if (t) return t;
+  }
+  const def = process.env.DEFAULT_TENANT_SLUG;
+  return def ? bySlug(def) : null;
+}
+
+/** Tenant da requisição atual (usa headers definidos pelo proxy). */
+export async function getTenant(): Promise<Tenant | null> {
+  const { headers } = await import("next/headers");
+  const h = await headers();
+  return resolveTenant(h.get("x-tenant-host") ?? "", h.get("x-tenant-override"));
 }

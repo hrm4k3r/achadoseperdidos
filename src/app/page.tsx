@@ -1,8 +1,7 @@
-import { headers } from "next/headers";
-import { resolveTenant } from "@/lib/tenant";
+import { getTenant } from "@/lib/tenant";
 
 export default async function Home() {
-  const tenant = await resolveTenant((await headers()).get("x-tenant-host") ?? "");
+  const tenant = await getTenant();
   if (!tenant) return null;
   return (
     <>

@@ -1,10 +1,9 @@
 import type { Metadata } from "next";
-import { headers } from "next/headers";
 import "./globals.css";
-import { resolveTenant } from "@/lib/tenant";
+import { getTenant } from "@/lib/tenant";
 
 export async function generateMetadata(): Promise<Metadata> {
-  const tenant = await resolveTenant((await headers()).get("x-tenant-host") ?? "");
+  const tenant = await getTenant();
   return {
     title: tenant ? `${tenant.name} — Achados e Perdidos` : "Achados e Perdidos",
     description: tenant
@@ -14,7 +13,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const tenant = await resolveTenant((await headers()).get("x-tenant-host") ?? "");
+  const tenant = await getTenant();
   // Variáveis CSS por tenant: troca toda a identidade visual em tempo de execução.
   const style = tenant
     ? ({ "--primary": tenant.primary_color, "--accent": tenant.secondary_color } as React.CSSProperties)
