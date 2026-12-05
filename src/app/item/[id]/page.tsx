@@ -43,18 +43,26 @@ async function load(id: string) {
 }
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
-  const data = await load((await params).id);
+  const id = (await params).id;
+  const data = await load(id);
   if (!data?.item) return { title: "Item não encontrado" };
   const t = `${TYPE_LABEL[data.item.type]}: ${data.item.title}`;
   return {
     title: `${t} — ${data.tenant.name}`,
     description: `${data.item.category} · ${data.item.neighborhood ?? ""}`,
-    openGraph: { title: t, description: `${data.item.category} em ${data.tenant.city}/${data.tenant.state}` },
+    openGraph: {
+      title: t,
+      description: `${data.item.category} em ${data.tenant.city}/${data.tenant.state}`,
+      images: [{ url: `${await getOrigin()}/item/${id}/poster?formato=og`, width: 1200, height: 630 }],
+    },
   };
 }
 
-export default async function ItemPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function ItemPage({
+  params, searchParams,
+}: { params: Promise<{ id: string }>; searchParams: Promise<{ publicado?: string }> }) {
   const { id } = await params;
+  const { publicado } = await searchParams;
   const data = await load(id);
   if (!data) return null;
   const { tenant, item } = data;
@@ -116,13 +124,31 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
 
         {item.description && <p className="whitespace-pre-line">{item.description}</p>}
 
-        <a
-          href={whatsappShareUrl(item.title, item.type, `${origin}/item/${item.id}`)}
-          target="_blank" rel="noopener noreferrer"
-          className="inline-block rounded border border-emerald-600 px-3 py-2 text-sm font-semibold text-emerald-700"
-        >
-          Compartilhar no WhatsApp
-        </a>
+        {publicado && isOwner && (
+          <section role="status" className="flex flex-wrap items-center gap-4 rounded bg-green-50 p-4 text-green-900">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={`/item/${item.id}/poster`} alt="Cartaz digital" className="w-32 rounded border" />
+            <div>
+              <p className="font-semibold">Ocorrência publicada! Seu cartaz digital está pronto.</p>
+              <p className="text-sm">Baixe e compartilhe nos Stories ou no Status do WhatsApp.</p>
+            </div>
+          </section>
+        )}
+
+        <div className="flex flex-wrap gap-2">
+          <a
+            href={whatsappShareUrl(item.title, item.type, `${origin}/item/${item.id}`)}
+            target="_blank" rel="noopener noreferrer"
+            className="rounded border border-emerald-600 px-3 py-2 text-sm font-semibold text-emerald-700"
+          >
+            Compartilhar no WhatsApp
+          </a>
+          {item.status !== "resolved" && (
+            <a href={`/item/${item.id}/poster?baixar=1`} className="rounded border border-gray-400 px-3 py-2 text-sm font-semibold">
+              Baixar cartaz (Stories)
+            </a>
+          )}
+        </div>
 
         {isOwner ? (
           <section className="space-y-3">

@@ -98,7 +98,7 @@ export default function PublishForm({ tenantId, userId, neighborhoods }: Props) 
           .insert({ item_id: item.id, tenant_id: tenantId, storage_path: path, display_order: i });
         if (imgError) throw new Error(`Item salvo, mas a foto ${i + 1} falhou: ${imgError.message}`);
       }
-      router.push("/?publicado=1");
+      router.push(`/item/${item.id}?publicado=1`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Erro inesperado");
       setBusy(false);

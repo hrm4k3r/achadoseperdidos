@@ -1,9 +1,12 @@
+import { Fragment } from "react";
 import Link from "next/link";
 import { daysAgo } from "@/lib/format";
 import { getTenant } from "@/lib/tenant";
 import { getOrigin } from "@/lib/origin";
 import { CATEGORIES } from "@/lib/rules";
 import { createServerSupabase } from "@/lib/supabase/server";
+import { getActiveSponsors } from "@/lib/sponsors";
+import SponsorBanner from "@/components/SponsorBanner";
 import Header from "@/components/Header";
 import ItemCard, { type FeedItem } from "@/components/ItemCard";
 
@@ -40,6 +43,9 @@ export default async function Home({ searchParams }: { searchParams: Promise<SP>
   const hasNext = rows.length > PAGE_SIZE;
   const items = rows.slice(0, PAGE_SIZE);
   const origin = await getOrigin();
+  const [topSponsors, feedSponsors, footerSponsors] = await Promise.all(
+    (["header", "feed", "footer"] as const).map((slot) => getActiveSponsors(tenant.id, slot)),
+  );
 
   const keep = { q, tipo, categoria, bairro, periodo: sp.periodo };
   const pageHref = (p: number) => {
@@ -59,6 +65,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<SP>
             Ocorrência publicada com sucesso!
           </p>
         )}
+
+        <div className="mb-4"><SponsorBanner sponsors={topSponsors} /></div>
 
         <form method="get" className="mb-6 grid gap-2 sm:grid-cols-2 lg:grid-cols-6">
           <input name="q" defaultValue={q} placeholder="Buscar (ex.: carteira, chaves…)" aria-label="Buscar"
@@ -95,9 +103,19 @@ export default async function Home({ searchParams }: { searchParams: Promise<SP>
             <Link href="/publicar" className="font-semibold text-primary underline">Publique a primeira</Link>.
           </div>
         ) : (
+          <>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {items.map((it) => <ItemCard key={it.id} item={it} origin={origin} />)}
+            {items.map((it, i) => (
+              <Fragment key={it.id}>
+                <ItemCard item={it} origin={origin} />
+                {i === 5 && feedSponsors.length > 0 && (
+                  <div className="sm:col-span-2 lg:col-span-3"><SponsorBanner sponsors={feedSponsors} /></div>
+                )}
+              </Fragment>
+            ))}
           </div>
+          {items.length <= 5 && feedSponsors.length > 0 && <div className="mt-4"><SponsorBanner sponsors={feedSponsors} /></div>}
+          </>
         )}
 
         {(page > 1 || hasNext) && (
@@ -106,6 +124,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<SP>
             {hasNext && <Link href={pageHref(page + 1)}>Mais antigos →</Link>}
           </nav>
         )}
+        <div className="mt-8"><SponsorBanner sponsors={footerSponsors} /></div>
       </main>
     </>
   );

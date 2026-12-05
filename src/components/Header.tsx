@@ -6,6 +6,10 @@ import { signOut } from "@/app/actions";
 export default async function Header({ tenant }: { tenant: Tenant }) {
   const supabase = await createServerSupabase();
   const { data } = await supabase.auth.getUser();
+  const { data: me } = data.user
+    ? await supabase.from("users").select("role,tenant_id").eq("id", data.user.id).maybeSingle()
+    : { data: null };
+  const isAdmin = me?.role === "super_admin" || (me?.role === "tenant_admin" && me.tenant_id === tenant.id);
   return (
     <header className="bg-primary text-white">
       <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-4 px-4 py-4">
@@ -20,12 +24,14 @@ export default async function Header({ tenant }: { tenant: Tenant }) {
           </div>
         </Link>
         <nav className="ml-auto flex items-center gap-3 text-sm font-semibold">
+          <Link href="/pontos" className="underline-offset-2 hover:underline">Pontos de Apoio</Link>
           <Link href="/publicar" className="rounded bg-white px-3 py-2 text-primary">
             Publicar
           </Link>
           {data.user ? (
             <>
               <Link href="/minhas" className="underline-offset-2 hover:underline">Minhas</Link>
+              {isAdmin && <Link href="/admin" className="underline-offset-2 hover:underline">Admin</Link>}
               <form action={signOut}>
                 <button className="underline-offset-2 hover:underline">Sair</button>
               </form>
