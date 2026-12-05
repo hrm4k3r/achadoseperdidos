@@ -1,0 +1,40 @@
+import Link from "next/link";
+import type { Tenant } from "@/lib/tenant";
+import { createServerSupabase } from "@/lib/supabase/server";
+import { signOut } from "@/app/actions";
+
+export default async function Header({ tenant }: { tenant: Tenant }) {
+  const supabase = await createServerSupabase();
+  const { data } = await supabase.auth.getUser();
+  return (
+    <header className="bg-primary text-white">
+      <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-4 px-4 py-4">
+        <Link href="/" className="flex items-center gap-3">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={tenant.logo_url ?? "/logo.svg"} alt="" className="h-11 w-11 rounded-xl bg-white/15" />
+          <div>
+            <p className="text-xl font-bold leading-tight">{tenant.name}</p>
+            <p className="text-xs opacity-90">
+              Achados e Perdidos · {tenant.city}/{tenant.state}
+            </p>
+          </div>
+        </Link>
+        <nav className="ml-auto flex items-center gap-3 text-sm font-semibold">
+          <Link href="/publicar" className="rounded bg-white px-3 py-2 text-primary">
+            Publicar
+          </Link>
+          {data.user ? (
+            <>
+              <Link href="/minhas" className="underline-offset-2 hover:underline">Minhas</Link>
+              <form action={signOut}>
+                <button className="underline-offset-2 hover:underline">Sair</button>
+              </form>
+            </>
+          ) : (
+            <Link href="/login" className="underline-offset-2 hover:underline">Entrar</Link>
+          )}
+        </nav>
+      </div>
+    </header>
+  );
+}

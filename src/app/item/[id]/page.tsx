@@ -1,0 +1,183 @@
+import Link from "next/link";
+import type { Metadata } from "next";
+import { getTenant } from "@/lib/tenant";
+import { getOrigin } from "@/lib/origin";
+import { createServerSupabase } from "@/lib/supabase/server";
+import { formatDate, photoUrl, TYPE_LABEL, whatsappShareUrl } from "@/lib/format";
+import { decideClaim, resolveItem } from "@/app/actions";
+import Header from "@/components/Header";
+import ClaimForm from "./ClaimForm";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+type Item = {
+  id: string; user_id?: string; type: "lost" | "found"; category: string; title: string;
+  description: string | null; neighborhood: string | null; event_date: string; status: string;
+  verification_question?: string | null;
+};
+type Claim = {
+  id: string; status: "pending" | "approved" | "rejected"; verification_answer: string | null;
+  contact_info: string | null; owner_message: string | null; claimant_user_id: string;
+};
+
+async function load(id: string) {
+  const tenant = await getTenant();
+  if (!tenant || !UUID.test(id)) return null;
+  const supabase = await createServerSupabase();
+  const { data: auth } = await supabase.auth.getUser();
+  const user = auth.user;
+
+  // Logado: tabela items (RLS libera pergunta de verificação); visitante: view pública (sem ela).
+  const { data: item } = user
+    ? await supabase.from("items").select("*").eq("id", id).eq("tenant_id", tenant.id).maybeSingle()
+    : await supabase.from("public_items").select("*").eq("id", id).eq("tenant_id", tenant.id).maybeSingle();
+  if (!item) return { tenant, item: null as Item | null };
+
+  const { data: images } = await supabase
+    .from("item_images").select("storage_path").eq("item_id", id).order("display_order");
+  const { data: claims } = user
+    ? await supabase.from("claims").select("*").eq("item_id", id).order("created_at")
+    : { data: [] };
+
+  return { tenant, user, item: item as Item, images: images ?? [], claims: (claims ?? []) as Claim[] };
+}
+
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
+  const data = await load((await params).id);
+  if (!data?.item) return { title: "Item não encontrado" };
+  const t = `${TYPE_LABEL[data.item.type]}: ${data.item.title}`;
+  return {
+    title: `${t} — ${data.tenant.name}`,
+    description: `${data.item.category} · ${data.item.neighborhood ?? ""}`,
+    openGraph: { title: t, description: `${data.item.category} em ${data.tenant.city}/${data.tenant.state}` },
+  };
+}
+
+export default async function ItemPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const data = await load(id);
+  if (!data) return null;
+  const { tenant, item } = data;
+
+  if (!item) {
+    return (
+      <>
+        <Header tenant={tenant} />
+        <main className="mx-auto max-w-2xl p-6">
+          <h1 className="text-xl font-bold">Item não encontrado</h1>
+          <p className="mt-2 text-gray-600">Ele pode ter sido resolvido ou removido.</p>
+          <Link href="/" className="mt-4 inline-block font-semibold text-primary underline">Voltar à vitrine</Link>
+        </main>
+      </>
+    );
+  }
+
+  const { user, images, claims } = data as Required<typeof data> & { item: Item };
+  const isOwner = !!user && item.user_id === user.id;
+  const myClaim = claims.find((c) => c.claimant_user_id === user?.id);
+  const origin = await getOrigin();
+  const canClaim = item.status === "active" && !isOwner;
+
+  return (
+    <>
+      <Header tenant={tenant} />
+      <main className="mx-auto max-w-3xl space-y-5 p-4">
+        <Link href="/" className="text-sm font-semibold text-primary">← Vitrine</Link>
+
+        <div>
+          <span className={`rounded px-2 py-1 text-xs font-bold text-white ${item.type === "lost" ? "bg-red-600" : "bg-emerald-600"}`}>
+            {TYPE_LABEL[item.type]}
+          </span>
+          {item.status !== "active" && (
+            <span className="ml-2 rounded bg-gray-200 px-2 py-1 text-xs font-bold">
+              {item.status === "claimed" ? "Em andamento" : "Resolvido"}
+            </span>
+          )}
+          <h1 className="mt-2 text-2xl font-bold">{item.title}</h1>
+          <p className="text-sm text-gray-600">
+            {item.category} · {item.neighborhood ?? "Bairro não informado"} · {formatDate(item.event_date)}
+          </p>
+        </div>
+
+        {images.length > 0 ? (
+          <div className="grid gap-2 sm:grid-cols-3">
+            {images.map((im) => (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img key={im.storage_path} src={photoUrl(im.storage_path)!} alt="" className="aspect-square w-full rounded object-cover" />
+            ))}
+          </div>
+        ) : (
+          item.type === "found" && (
+            <p className="rounded bg-gray-100 p-3 text-sm text-gray-600">
+              A foto está oculta até a validação do dono.
+            </p>
+          )
+        )}
+
+        {item.description && <p className="whitespace-pre-line">{item.description}</p>}
+
+        <a
+          href={whatsappShareUrl(item.title, item.type, `${origin}/item/${item.id}`)}
+          target="_blank" rel="noopener noreferrer"
+          className="inline-block rounded border border-emerald-600 px-3 py-2 text-sm font-semibold text-emerald-700"
+        >
+          Compartilhar no WhatsApp
+        </a>
+
+        {isOwner ? (
+          <section className="space-y-3">
+            <h2 className="text-lg font-semibold">Solicitações ({claims.length})</h2>
+            {claims.length === 0 && <p className="text-sm text-gray-600">Ninguém reivindicou ainda.</p>}
+            {claims.map((c) => (
+              <div key={c.id} className="space-y-2 rounded border border-gray-200 bg-white p-3 text-sm">
+                {item.verification_question && (
+                  <p><span className="font-semibold">{item.verification_question}</span><br />{c.verification_answer ?? "—"}</p>
+                )}
+                <p><span className="font-semibold">Contato:</span> {c.contact_info}</p>
+                {c.status === "pending" ? (
+                  <form action={decideClaim} className="space-y-2">
+                    <input type="hidden" name="claimId" value={c.id} />
+                    <input type="hidden" name="itemId" value={item.id} />
+                    <textarea name="message" rows={2} maxLength={500}
+                      placeholder="Orientação ao interessado: seu contato ou um Ponto de Apoio para a entrega"
+                      className="w-full rounded border border-gray-300 px-2 py-1" />
+                    <div className="flex gap-2">
+                      <button name="decision" value="approve" className="rounded bg-emerald-600 px-3 py-1 font-semibold text-white">Aprovar</button>
+                      <button name="decision" value="reject" className="rounded border border-gray-300 px-3 py-1 font-semibold">Recusar</button>
+                    </div>
+                  </form>
+                ) : (
+                  <p className="font-semibold">{c.status === "approved" ? "Aprovada" : "Recusada"}</p>
+                )}
+              </div>
+            ))}
+            {item.status !== "resolved" && (
+              <form action={resolveItem}>
+                <input type="hidden" name="itemId" value={item.id} />
+                <button className="rounded bg-primary px-4 py-2 font-semibold text-white">Marcar como devolvido / resolvido</button>
+              </form>
+            )}
+          </section>
+        ) : !user ? (
+          canClaim && (
+            <p className="rounded border border-gray-200 bg-white p-4">
+              <Link href={`/login?next=/item/${item.id}`} className="font-semibold text-primary underline">Entre</Link>{" "}
+              para {item.type === "found" ? "reivindicar este item" : "informar que o encontrou"}.
+            </p>
+          )
+        ) : myClaim ? (
+          <section className="space-y-1 rounded border border-gray-200 bg-white p-4 text-sm">
+            <p className="font-semibold">
+              Sua solicitação: {myClaim.status === "pending" ? "aguardando resposta" : myClaim.status === "approved" ? "aprovada" : "recusada"}
+            </p>
+            {myClaim.status === "approved" && myClaim.owner_message && (
+              <p className="whitespace-pre-line rounded bg-green-50 p-2">{myClaim.owner_message}</p>
+            )}
+          </section>
+        ) : (
+          canClaim && <ClaimForm itemId={item.id} type={item.type} question={item.verification_question ?? null} />
+        )}
+      </main>
+    </>
+  );
+}
