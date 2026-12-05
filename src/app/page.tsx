@@ -1,6 +1,12 @@
+import Link from "next/link";
 import { getTenant } from "@/lib/tenant";
 
-export default async function Home() {
+export default async function Home({
+  searchParams,
+}: {
+  searchParams: Promise<{ publicado?: string }>;
+}) {
+  const { publicado } = await searchParams;
   const tenant = await getTenant();
   if (!tenant) return null;
   return (
@@ -16,7 +22,15 @@ export default async function Home() {
         </div>
       </header>
       <main className="mx-auto max-w-3xl p-6">
-        <p className="text-accent font-semibold">Vitrine em construção (Dia 3 do Sprint 1).</p>
+        {publicado && (
+          <p role="status" className="mb-4 rounded bg-green-50 p-3 text-green-900">
+            Ocorrência publicada com sucesso!
+          </p>
+        )}
+        <Link href="/publicar" className="inline-block rounded bg-primary px-4 py-2 font-semibold text-white">
+          Publicar achado ou perdido
+        </Link>
+        <p className="mt-6 font-semibold text-accent">Vitrine em construção (Dia 3 do Sprint 1).</p>
       </main>
     </>
   );

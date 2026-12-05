@@ -12,6 +12,7 @@ export type Tenant = {
   secondary_color: string;
   moderation_mode: "pre" | "post";
   plan_status: string;
+  neighborhoods: string[];
 };
 
 // Tenants de demonstração para desenvolvimento local sem Supabase (cidadea.localhost / cidadeb.localhost).
@@ -28,6 +29,7 @@ const DEV_TENANTS: Record<string, Tenant> = {
     secondary_color: "#0c4a6e",
     moderation_mode: "post",
     plan_status: "trial",
+    neighborhoods: ["Centro", "Jardim das Flores", "Vila Nova", "São José", "Industrial"],
   },
   cidadeb: {
     id: "00000000-0000-0000-0000-00000000000b",
@@ -41,6 +43,7 @@ const DEV_TENANTS: Record<string, Tenant> = {
     secondary_color: "#7c2d12",
     moderation_mode: "pre",
     plan_status: "trial",
+    neighborhoods: ["Centro", "Jardim das Flores", "Vila Nova", "São José", "Industrial"],
   },
 };
 
