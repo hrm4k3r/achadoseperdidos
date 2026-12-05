@@ -55,7 +55,7 @@ check "ícone 512 maskable" 200 "$(fetch $A '/pwa-icon/512?maskable=1')"
 check "ícone com tamanho inválido" 404 "$(fetch $A /pwa-icon/999)"
 
 echo "== Rotas protegidas (sem login)"
-for r in /publicar /minhas /admin /admin/denuncias /super; do
+for r in /publicar /minhas /admin /admin/denuncias /admin/impacto /super; do
   check "$r redireciona ao login" 307 "$(fetch $A $r)"
 done
 check "go inválido não quebra" 307 "$(fetch $A /go/abc)"

@@ -55,9 +55,12 @@ export default async function AdminPage() {
       <main className="mx-auto max-w-4xl space-y-10 p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h1 className="text-2xl font-bold">Administração · {tenant.city}</h1>
-          <Link href="/admin/denuncias" className="rounded border border-gray-300 px-3 py-2 text-sm font-semibold">
-            Denúncias {openReports ? `(${openReports})` : ""}
-          </Link>
+          <div className="flex gap-2">
+            <Link href="/admin/impacto" className="rounded border border-gray-300 px-3 py-2 text-sm font-semibold">Impacto</Link>
+            <Link href="/admin/denuncias" className="rounded border border-gray-300 px-3 py-2 text-sm font-semibold">
+              Denúncias {openReports ? `(${openReports})` : ""}
+            </Link>
+          </div>
         </div>
 
         <section className="space-y-3">

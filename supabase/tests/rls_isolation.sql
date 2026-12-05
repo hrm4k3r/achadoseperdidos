@@ -303,6 +303,37 @@ begin
   select count(*) into c from users where id = ud and role = 'tenant_admin';
   if c <> 1 then raise exception 'FALHOU: papel não foi gravado'; end if; n := n + 1;
 
+
+  -- ---------- DASHBOARD DE IMPACTO ----------
+  reset role;
+  set local role authenticated;
+  perform set_config('request.jwt.claims', json_build_object('sub', ba, 'role', 'authenticated')::text, true);
+  begin perform tenant_impact_stats(ta, null); ok := true; exception when others then ok := false; end;
+  if ok then raise exception 'FALHOU: admin de B lê métricas da cidade A'; end if; n := n + 1;
+
+  reset role;
+  set local role authenticated;
+  perform set_config('request.jwt.claims', json_build_object('sub', aa, 'role', 'authenticated')::text, true);
+  declare st jsonb;
+  begin
+    st := tenant_impact_stats(ta, 30);
+    if (st->>'items_total')::int < 1 or jsonb_array_length(st->'weekly') <> 8 then
+      raise exception 'FALHOU: métricas da cidade A incoerentes: %', st;
+    end if;
+  end;
+  n := n + 1;
+
+  -- resolved_at: preenchido ao resolver, limpo ao reabrir
+  reset role;
+  set local role authenticated;
+  perform set_config('request.jwt.claims', json_build_object('sub', ua, 'role', 'authenticated')::text, true);
+  update items set status = 'resolved' where id = item_a;
+  select count(*) into c from items where id = item_a and resolved_at is not null;
+  if c <> 1 then raise exception 'FALHOU: resolved_at não foi preenchido ao resolver'; end if; n := n + 1;
+  update items set status = 'active' where id = item_a;
+  select count(*) into c from items where id = item_a and resolved_at is null;
+  if c <> 1 then raise exception 'FALHOU: resolved_at não foi limpo ao reabrir'; end if; n := n + 1;
+
   reset role;
   raise exception 'OK: todos os % testes de isolamento passaram (dados de teste desfeitos)', n;
 end $$;
