@@ -36,6 +36,7 @@ export default function PublishForm({ tenantId, userId, neighborhoods }: Props) 
   const [error, setError] = useState("");
 
   const isFound = type === "found";
+  const forceHide = isFound && category === "Documentos"; // regra de privacidade (também aplicada no banco)
   const hood = neighborhood === "__other" || neighborhoods.length === 0 ? otherNeighborhood.trim() : neighborhood;
 
   function onFiles(e: React.ChangeEvent<HTMLInputElement>) {
@@ -75,7 +76,7 @@ export default function PublishForm({ tenantId, userId, neighborhoods }: Props) 
           neighborhood: hood,
           event_date: eventDate,
           verification_question: isFound ? question.trim() : null,
-          hide_photo_publicly: isFound && hidePhoto,
+          hide_photo_publicly: isFound && (hidePhoto || forceHide),
         })
         .select("id")
         .single();
@@ -186,8 +187,9 @@ export default function PublishForm({ tenantId, userId, neighborhoods }: Props) 
             </p>
           </div>
           <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={hidePhoto} onChange={(e) => setHidePhoto(e.target.checked)} />
-            Ocultar a foto na vitrine pública até validar o dono
+            <input type="checkbox" checked={hidePhoto || forceHide} disabled={forceHide}
+              onChange={(e) => setHidePhoto(e.target.checked)} />
+            Ocultar a foto na vitrine pública até validar o dono{forceHide && " (obrigatório para documentos)"}
           </label>
         </div>
       )}
