@@ -16,5 +16,6 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|.*\\..*).*)"],
+  // Ignora só arquivos estáticos; /manifest.webmanifest passa pelo proxy para receber o tenant.
+  matcher: ["/((?!_next/static|_next/image|.*\\.(?:svg|png|jpe?g|gif|webp|ico|txt|xml|js|css|map)$).*)"],
 };
