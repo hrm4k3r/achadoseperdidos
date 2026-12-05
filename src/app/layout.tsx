@@ -1,10 +1,17 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { getTenant } from "@/lib/tenant";
+
+export async function generateViewport(): Promise<Viewport> {
+  const tenant = await getTenant();
+  return { themeColor: tenant?.primary_color ?? "#0f766e", width: "device-width", initialScale: 1 };
+}
 
 export async function generateMetadata(): Promise<Metadata> {
   const tenant = await getTenant();
   return {
+    appleWebApp: { capable: true, title: tenant?.name ?? "Achados e Perdidos", statusBarStyle: "default" },
+    icons: { apple: "/pwa-icon/180" },
     title: tenant ? `${tenant.name} — Achados e Perdidos` : "Achados e Perdidos",
     description: tenant
       ? `Achados e perdidos de ${tenant.city}/${tenant.state}: objetos, documentos e animais.`

@@ -27,10 +27,14 @@ async function load(id: string) {
   const { data: auth } = await supabase.auth.getUser();
   const user = auth.user;
 
-  // Logado: tabela items (RLS libera pergunta de verificação); visitante: view pública (sem ela).
-  const { data: item } = user
+  // Dados públicos vêm sempre da view (funciona para visitantes e para logados de outra cidade).
+  // Logado da mesma cidade (ou dono/admin): a tabela items, que inclui a pergunta de verificação e
+  // itens próprios já resolvidos. A RLS restringe items ao próprio tenant, então não vaza entre cidades.
+  const { data: pub } = await supabase.from("public_items").select("*").eq("id", id).eq("tenant_id", tenant.id).maybeSingle();
+  const { data: priv } = user
     ? await supabase.from("items").select("*").eq("id", id).eq("tenant_id", tenant.id).maybeSingle()
-    : await supabase.from("public_items").select("*").eq("id", id).eq("tenant_id", tenant.id).maybeSingle();
+    : { data: null };
+  const item = priv ?? pub;
   if (!item) return { tenant, item: null as Item | null };
 
   const { data: images } = await supabase

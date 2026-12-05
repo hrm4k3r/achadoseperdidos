@@ -1,0 +1,161 @@
+-- Teste de isolamento multi-tenant (RLS). Rode no SQL Editor do Supabase DEPOIS das migrations 0001–0009.
+--
+-- Cria dados fictícios (2 cidades, usuários, item), simula cada papel (anon / authenticated com JWT)
+-- e verifica o que cada um consegue ou não fazer. Tudo termina em exceção para desfazer (rollback) os dados:
+--   * mensagem começando com "OK:"      -> todos os testes passaram
+--   * mensagem começando com "FALHOU:"  -> mostra qual verificação falhou
+-- (As duas aparecem como "erro" no editor; é proposital, para nada ficar gravado.)
+
+do $$
+declare
+  ta uuid := gen_random_uuid();   -- cidade A
+  tb uuid := gen_random_uuid();   -- cidade B
+  ua uuid := gen_random_uuid();   -- cidadão A (dono do item)
+  ua2 uuid := gen_random_uuid();  -- outro cidadão A
+  ub uuid := gen_random_uuid();   -- cidadão B
+  ba uuid := gen_random_uuid();   -- admin B
+  item_a uuid := gen_random_uuid();
+  n int := 0;
+  c int;
+  ok boolean;
+
+  -- Executa SQL como um papel/usuário; retorna true se deu certo, false se bloqueou (erro de permissão/RLS).
+  -- Para SELECT/UPDATE/DELETE retorna também a contagem de linhas afetadas/visíveis em `rows`.
+begin
+  -- ---------- preparação (como dono do banco) ----------
+  insert into tenants (id, name, city, state, slug) values
+    (ta, 'Teste A', 'A', 'SP', 'zz-test-a'), (tb, 'Teste B', 'B', 'MG', 'zz-test-b');
+
+  insert into auth.users (id, instance_id, aud, role, email, raw_user_meta_data) values
+    (ua,  '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'ua@zz.test',  jsonb_build_object('tenant_id', ta)),
+    (ua2, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'ua2@zz.test', jsonb_build_object('tenant_id', ta)),
+    (ub,  '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'ub@zz.test',  jsonb_build_object('tenant_id', tb)),
+    (ba,  '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'ba@zz.test',  jsonb_build_object('tenant_id', tb));
+  update users set role = 'tenant_admin' where id = ba;
+
+  insert into items (id, tenant_id, user_id, type, category, title, verification_question, hide_photo_publicly)
+    values (item_a, ta, ua, 'found', 'Carteiras/Bolsas', 'Carteira de teste', 'Qual a cor?', false);
+  insert into dropoff_points (tenant_id, business_name) values (ta, 'Ponto A');
+  insert into sponsors (tenant_id, company_name) values (ta, 'Apoiador A');
+
+  -- ---------- ANON ----------
+  set local role anon;
+  perform set_config('request.jwt.claims', '{"role":"anon"}', true);
+
+  begin perform 1 from items limit 1; ok := true; exception when others then ok := false; end;
+  if ok then raise exception 'FALHOU: anon consegue ler a tabela items'; end if; n := n + 1;
+
+  select count(*) into c from public_items where id = item_a;
+  if c <> 1 then raise exception 'FALHOU: anon deveria ver o item na view public_items'; end if; n := n + 1;
+
+  begin perform 1 from claims limit 1; ok := true; exception when others then ok := false; end;
+  if ok then raise exception 'FALHOU: anon consegue ler claims'; end if; n := n + 1;
+
+  begin perform 1 from users limit 1; ok := true; exception when others then ok := false; end;
+  if ok then raise exception 'FALHOU: anon consegue ler users'; end if; n := n + 1;
+
+  begin insert into dropoff_points (tenant_id, business_name) values (ta, 'x'); ok := true;
+  exception when others then ok := false; end;
+  if ok then raise exception 'FALHOU: anon consegue inserir ponto de apoio'; end if; n := n + 1;
+
+  -- ---------- CIDADÃO DA CIDADE B ----------
+  reset role;
+  set local role authenticated;
+  perform set_config('request.jwt.claims', json_build_object('sub', ub, 'role', 'authenticated')::text, true);
+
+  select count(*) into c from items where tenant_id = ta;
+  if c <> 0 then raise exception 'FALHOU: usuário de B lê items da cidade A (% linhas)', c; end if; n := n + 1;
+
+  select count(*) into c from public_items where tenant_id = tb;
+  -- (sem itens em B: só garante que a view responde para logados)
+  n := n + 1;
+
+  begin insert into items (tenant_id, user_id, type, category, title) values (ta, ub, 'lost', 'Outros', 'invasão'); ok := true;
+  exception when others then ok := false; end;
+  if ok then raise exception 'FALHOU: usuário de B publica item na cidade A'; end if; n := n + 1;
+
+  begin insert into claims (item_id, tenant_id, claimant_user_id, contact_info) values (item_a, ta, ub, 'x'); ok := true;
+  exception when others then ok := false; end;
+  if ok then raise exception 'FALHOU: usuário de B reivindica item da cidade A'; end if; n := n + 1;
+
+  update items set status = 'archived' where id = item_a;
+  get diagnostics c = row_count;
+  if c <> 0 then raise exception 'FALHOU: usuário de B altera item da cidade A'; end if; n := n + 1;
+
+  select count(*) into c from claims where tenant_id = ta;
+  if c <> 0 then raise exception 'FALHOU: usuário de B lê claims da cidade A'; end if; n := n + 1;
+
+  select count(*) into c from users where id <> ub;
+  if c <> 0 then raise exception 'FALHOU: cidadão lê perfis de outros usuários (% linhas)', c; end if; n := n + 1;
+
+  begin update users set tenant_id = ta where id = ub; ok := true; exception when others then ok := false; end;
+  if ok then raise exception 'FALHOU: cidadão consegue trocar o próprio tenant_id'; end if; n := n + 1;
+
+  begin update users set role = 'super_admin' where id = ub; ok := true; exception when others then ok := false; end;
+  if ok then raise exception 'FALHOU: cidadão consegue se promover a super_admin'; end if; n := n + 1;
+
+  begin insert into dropoff_points (tenant_id, business_name) values (tb, 'x'); ok := true;
+  exception when others then ok := false; end;
+  if ok then raise exception 'FALHOU: cidadão (não admin) cadastra ponto de apoio'; end if; n := n + 1;
+
+  -- ---------- ADMIN DA CIDADE B ----------
+  reset role;
+  set local role authenticated;
+  perform set_config('request.jwt.claims', json_build_object('sub', ba, 'role', 'authenticated')::text, true);
+
+  begin insert into dropoff_points (tenant_id, business_name) values (tb, 'Ponto B'); ok := true;
+  exception when others then ok := false; end;
+  if not ok then raise exception 'FALHOU: admin de B não consegue cadastrar ponto na própria cidade'; end if; n := n + 1;
+
+  begin insert into dropoff_points (tenant_id, business_name) values (ta, 'invasão'); ok := true;
+  exception when others then ok := false; end;
+  if ok then raise exception 'FALHOU: admin de B cadastra ponto na cidade A'; end if; n := n + 1;
+
+  update sponsors set active = false where tenant_id = ta;
+  get diagnostics c = row_count;
+  if c <> 0 then raise exception 'FALHOU: admin de B altera apoiadores da cidade A'; end if; n := n + 1;
+
+  select count(*) into c from items where tenant_id = ta;
+  if c <> 0 then raise exception 'FALHOU: admin de B lê items da cidade A'; end if; n := n + 1;
+
+  -- ---------- DONO DO ITEM (cidade A) ----------
+  reset role;
+  set local role authenticated;
+  perform set_config('request.jwt.claims', json_build_object('sub', ua, 'role', 'authenticated')::text, true);
+
+  select count(*) into c from items where id = item_a and verification_question is not null;
+  if c <> 1 then raise exception 'FALHOU: dono não vê o próprio item/pergunta'; end if; n := n + 1;
+
+  begin insert into claims (item_id, tenant_id, claimant_user_id, contact_info) values (item_a, ta, ua, 'x'); ok := true;
+  exception when others then ok := false; end;
+  if ok then raise exception 'FALHOU: dono consegue reivindicar o próprio item'; end if; n := n + 1;
+
+  -- ---------- OUTRO CIDADÃO DA CIDADE A ----------
+  reset role;
+  set local role authenticated;
+  perform set_config('request.jwt.claims', json_build_object('sub', ua2, 'role', 'authenticated')::text, true);
+
+  begin insert into claims (item_id, tenant_id, claimant_user_id, contact_info) values (item_a, ta, ua2, 'contato'); ok := true;
+  exception when others then ok := false; end;
+  if not ok then raise exception 'FALHOU: cidadão de A não consegue reivindicar item da própria cidade'; end if; n := n + 1;
+
+  begin insert into claims (item_id, tenant_id, claimant_user_id, contact_info) values (item_a, ta, ua2, 'duplicada'); ok := true;
+  exception when others then ok := false; end;
+  if ok then raise exception 'FALHOU: reivindicação duplicada permitida'; end if; n := n + 1;
+
+  update items set title = 'hackeado' where id = item_a;
+  get diagnostics c = row_count;
+  if c <> 0 then raise exception 'FALHOU: cidadão altera item de outro usuário'; end if; n := n + 1;
+
+  -- ---------- DONO APROVA ----------
+  reset role;
+  set local role authenticated;
+  perform set_config('request.jwt.claims', json_build_object('sub', ua, 'role', 'authenticated')::text, true);
+
+  update claims set status = 'approved', owner_message = 'ok' where item_id = item_a;
+  get diagnostics c = row_count;
+  if c <> 1 then raise exception 'FALHOU: dono não consegue aprovar a reivindicação'; end if; n := n + 1;
+
+  reset role;
+  raise exception 'OK: todos os % testes de isolamento passaram (dados de teste desfeitos)', n;
+end $$;

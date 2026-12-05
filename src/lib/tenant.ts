@@ -100,7 +100,10 @@ export async function resolveTenant(rawHost: string, override?: string | null): 
 
 /** Tenant da requisição atual (usa headers definidos pelo proxy). */
 export async function getTenant(): Promise<Tenant | null> {
-  const { headers } = await import("next/headers");
+  const { headers, cookies } = await import("next/headers");
   const h = await headers();
-  return resolveTenant(h.get("x-tenant-host") ?? "", h.get("x-tenant-override"));
+  // O proxy não roda em caminhos com ponto (ex.: /manifest.webmanifest): cai para Host e cookie.
+  const host = h.get("x-tenant-host") ?? h.get("host") ?? "";
+  const override = h.get("x-tenant-override") ?? (await cookies()).get("tenant")?.value ?? null;
+  return resolveTenant(host, override);
 }
