@@ -1,6 +1,12 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { getTenant } from "@/lib/tenant";
+import { Geist } from "next/font/google";
+import { cn } from "@/lib/utils";
+import { readableOn } from "@/lib/color";
+
+const geist = Geist({ subsets: ["latin"], variable: "--font-sans" });
+
 
 export async function generateViewport(): Promise<Viewport> {
   const tenant = await getTenant();
@@ -23,12 +29,17 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const tenant = await getTenant();
   // Variáveis CSS por tenant: troca toda a identidade visual em tempo de execução.
   const style = tenant
-    ? ({ "--primary": tenant.primary_color, "--accent": tenant.secondary_color } as React.CSSProperties)
+    ? ({
+        "--primary": tenant.primary_color,
+        "--ring": tenant.primary_color,
+        "--primary-foreground": readableOn(tenant.primary_color),
+        "--brand-secondary": tenant.secondary_color,
+      } as React.CSSProperties)
     : undefined;
 
   return (
-    <html lang="pt-BR">
-      <body style={style}>
+    <html lang="pt-BR" className={cn("font-sans", geist.variable)} style={style}>
+      <body>
         {tenant?.plan_status === "suspended" ? (
           <main className="mx-auto max-w-xl p-8">
             <h1 className="text-2xl font-bold">Serviço temporariamente indisponível</h1>

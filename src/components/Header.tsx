@@ -1,8 +1,11 @@
 import Link from "next/link";
+import { buttonVariants } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import type { Tenant } from "@/lib/tenant";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { signOut } from "@/app/actions";
 
+import { Button } from "@/components/ui/button";
 export default async function Header({ tenant }: { tenant: Tenant }) {
   const supabase = await createServerSupabase();
   const { data } = await supabase.auth.getUser();
@@ -26,7 +29,7 @@ export default async function Header({ tenant }: { tenant: Tenant }) {
         </Link>
         <nav className="ml-auto flex items-center gap-3 text-sm font-semibold">
           <Link href="/pontos" className="underline-offset-2 hover:underline">Pontos de Apoio</Link>
-          <Link href="/publicar" className="rounded bg-white px-3 py-2 text-primary">
+          <Link href="/publicar" className={cn(buttonVariants({ variant: "secondary" }), "bg-white text-primary hover:bg-white/90")}>
             Publicar
           </Link>
           {data.user ? (
@@ -35,7 +38,7 @@ export default async function Header({ tenant }: { tenant: Tenant }) {
               {isAdmin && <Link href="/admin" className="underline-offset-2 hover:underline">Admin</Link>}
               {isSuper && <Link href="/super" className="underline-offset-2 hover:underline">Plataforma</Link>}
               <form action={signOut}>
-                <button className="underline-offset-2 hover:underline">Sair</button>
+                <Button className="text-primary-foreground hover:bg-white/15 hover:text-primary-foreground" variant="ghost" type="submit">Sair</Button>
               </form>
             </>
           ) : (

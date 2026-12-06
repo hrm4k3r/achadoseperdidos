@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { acceptTerms } from "@/app/actions";
 
+import { Button } from "@/components/ui/button";
 /** Pede o aceite dos Termos de Uso antes de publicar, reivindicar ou denunciar. */
 export default function TermsGate() {
   return (
@@ -15,7 +16,7 @@ export default function TermsGate() {
           </Link>.
         </span>
       </label>
-      <button className="rounded bg-primary px-4 py-2 text-sm font-semibold text-white">Aceitar e continuar</button>
+      <Button type="submit">Aceitar e continuar</Button>
     </form>
   );
 }

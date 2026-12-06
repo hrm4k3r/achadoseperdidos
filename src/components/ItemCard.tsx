@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Badge } from "@/components/ui/badge";
 import { formatDate, photoUrl, TYPE_LABEL, urgencyBadge, whatsappShareUrl } from "@/lib/format";
 
 export type FeedItem = {
@@ -19,14 +20,14 @@ export default function ItemCard({ item, origin }: { item: FeedItem; origin: str
           ) : (
             <div className="flex h-full items-center justify-center text-sm text-gray-500">Sem foto</div>
           )}
-          <span className={`absolute left-2 top-2 rounded px-2 py-1 text-xs font-bold text-white ${item.type === "lost" ? "bg-red-600" : "bg-emerald-600"}`}>
+          <Badge className={`absolute left-2 top-2 text-white ${item.type === "lost" ? "bg-red-600" : "bg-emerald-600"}`}>
             {TYPE_LABEL[item.type]}
-          </span>
+          </Badge>
           {item.is_featured && (
-            <span className="absolute right-2 top-2 rounded bg-yellow-400 px-2 py-1 text-xs font-bold text-black">Destaque</span>
+            <Badge className="absolute right-2 top-2 bg-yellow-400 text-black">Destaque</Badge>
           )}
           {badge && (
-            <span className="absolute bottom-2 left-2 rounded bg-black/70 px-2 py-1 text-xs font-semibold text-white">{badge}</span>
+            <Badge className="absolute bottom-2 left-2 bg-black/70 text-white">{badge}</Badge>
           )}
         </div>
         <div className="p-3">

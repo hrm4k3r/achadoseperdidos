@@ -5,6 +5,11 @@ import { useRouter } from "next/navigation";
 import { createBrowserSupabase } from "@/lib/supabase/browser";
 import { CATEGORIES, MAX_PHOTOS, looksLikeSensitiveNumber } from "@/lib/rules";
 
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { NativeSelect } from "@/components/ui/native-select";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 type Props = { tenantId: string; userId: string; neighborhoods: string[] };
 
 /** Redimensiona (lado maior 1600px) e converte para JPEG antes do upload. */
@@ -105,7 +110,6 @@ export default function PublishForm({ tenantId, userId, neighborhoods }: Props) 
     }
   }
 
-  const field = "w-full rounded border border-gray-300 px-3 py-2";
   const label = "block text-sm font-medium mb-1";
 
   return (
@@ -127,22 +131,22 @@ export default function PublishForm({ tenantId, userId, neighborhoods }: Props) 
 
       <div>
         <label className={label} htmlFor="category">Categoria</label>
-        <select id="category" className={field} value={category} onChange={(e) => setCategory(e.target.value)}>
+        <NativeSelect className="w-full" id="category" value={category} onChange={(e) => setCategory(e.target.value)}>
           {CATEGORIES.map((c) => (
             <option key={c}>{c}</option>
           ))}
-        </select>
+        </NativeSelect>
       </div>
 
       <div>
         <label className={label} htmlFor="title">Título curto</label>
-        <input id="title" required maxLength={120} className={field} value={title}
+        <Input id="title" required maxLength={120} value={title}
           onChange={(e) => setTitle(e.target.value)} placeholder="Ex.: Carteira preta de couro" />
       </div>
 
       <div>
         <label className={label} htmlFor="description">Descrição pública</label>
-        <textarea id="description" rows={3} className={field} value={description}
+        <Textarea id="description" rows={3} value={description}
           onChange={(e) => setDescription(e.target.value)} />
         {isFound && (
           <p className="mt-1 text-xs text-amber-800">
@@ -156,22 +160,22 @@ export default function PublishForm({ tenantId, userId, neighborhoods }: Props) 
         <div>
           <label className={label} htmlFor="neighborhood">Bairro / ponto de referência</label>
           {neighborhoods.length > 0 && (
-            <select id="neighborhood" className={field} value={neighborhood}
+            <NativeSelect className="w-full" id="neighborhood" value={neighborhood}
               onChange={(e) => setNeighborhood(e.target.value)}>
               {neighborhoods.map((n) => (
                 <option key={n}>{n}</option>
               ))}
               <option value="__other">Outro…</option>
-            </select>
+            </NativeSelect>
           )}
           {(neighborhoods.length === 0 || neighborhood === "__other") && (
-            <input aria-label="Outro bairro" className={`${field} mt-2`} value={otherNeighborhood}
+            <Input aria-label="Outro bairro" value={otherNeighborhood}
               onChange={(e) => setOtherNeighborhood(e.target.value)} maxLength={80} />
           )}
         </div>
         <div>
           <label className={label} htmlFor="date">Data</label>
-          <input id="date" type="date" required className={field} value={eventDate}
+          <Input id="date" type="date" required value={eventDate}
             max={new Date().toISOString().slice(0, 10)} onChange={(e) => setEventDate(e.target.value)} />
         </div>
       </div>
@@ -180,7 +184,7 @@ export default function PublishForm({ tenantId, userId, neighborhoods }: Props) 
         <div className="space-y-3 rounded border border-amber-300 bg-amber-50 p-3">
           <div>
             <label className={label} htmlFor="question">Pergunta de verificação (privada)</label>
-            <input id="question" className={field} value={question} onChange={(e) => setQuestion(e.target.value)}
+            <Input id="question" value={question} onChange={(e) => setQuestion(e.target.value)}
               placeholder="Ex.: Qual a cor da capa do celular?" maxLength={200} />
             <p className="mt-1 text-xs text-gray-700">
               Só quem reivindicar o item verá esta pergunta. Não aparece na vitrine pública.
@@ -200,14 +204,14 @@ export default function PublishForm({ tenantId, userId, neighborhoods }: Props) 
       </div>
 
       {error && (
-        <p role="alert" className="rounded bg-red-50 p-3 text-sm text-red-800">
+        <Alert variant="destructive"><AlertDescription>
           {error}
-        </p>
+        </AlertDescription></Alert>
       )}
 
-      <button disabled={busy} className="w-full rounded bg-primary px-4 py-3 font-semibold text-white disabled:opacity-60">
+      <Button className="w-full" type="submit" disabled={busy}>
         {busy ? "Publicando…" : "Publicar"}
-      </button>
+      </Button>
     </form>
   );
 }

@@ -10,6 +10,10 @@ import SponsorBanner from "@/components/SponsorBanner";
 import Header from "@/components/Header";
 import ItemCard, { type FeedItem } from "@/components/ItemCard";
 
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 const PAGE_SIZE = 24;
 const PERIODS: Record<string, number> = { "7": 7, "30": 30, "90": 90 };
 
@@ -55,47 +59,46 @@ export default async function Home({ searchParams }: { searchParams: Promise<SP>
     return `/?${params}`;
   };
 
-  const field = "rounded border border-gray-300 bg-white px-3 py-2 text-sm";
   return (
     <>
       <Header tenant={tenant} />
       <main className="mx-auto max-w-5xl p-4">
         {sp.publicado && (
-          <p role="status" className="mb-4 rounded bg-green-50 p-3 text-green-900">
+          <Alert><AlertDescription>
             Ocorrência publicada com sucesso!
-          </p>
+          </AlertDescription></Alert>
         )}
 
         <div className="mb-4"><SponsorBanner sponsors={topSponsors} /></div>
 
         <form method="get" className="mb-6 grid gap-2 sm:grid-cols-2 lg:grid-cols-6">
-          <input name="q" defaultValue={q} placeholder="Buscar (ex.: carteira, chaves…)" aria-label="Buscar"
-            className={`${field} sm:col-span-2 lg:col-span-2`} />
-          <select name="tipo" defaultValue={tipo ?? ""} aria-label="Status" className={field}>
+          <Input name="q" className="sm:col-span-2 lg:col-span-2" defaultValue={q} placeholder="Buscar (ex.: carteira, chaves…)" aria-label="Buscar"
+            />
+          <NativeSelect className="w-full" name="tipo" defaultValue={tipo ?? ""} aria-label="Status">
             <option value="">Perdidos e encontrados</option>
             <option value="lost">Perdidos</option>
             <option value="found">Encontrados</option>
-          </select>
-          <select name="categoria" defaultValue={categoria ?? ""} aria-label="Categoria" className={field}>
+          </NativeSelect>
+          <NativeSelect className="w-full" name="categoria" defaultValue={categoria ?? ""} aria-label="Categoria">
             <option value="">Todas as categorias</option>
             {CATEGORIES.map((c) => <option key={c}>{c}</option>)}
-          </select>
-          <select name="bairro" defaultValue={bairro ?? ""} aria-label="Bairro" className={field}>
+          </NativeSelect>
+          <NativeSelect className="w-full" name="bairro" defaultValue={bairro ?? ""} aria-label="Bairro">
             <option value="">Todos os bairros</option>
             {(tenant.neighborhoods ?? []).map((n) => <option key={n}>{n}</option>)}
-          </select>
-          <select name="periodo" defaultValue={sp.periodo ?? ""} aria-label="Período" className={field}>
+          </NativeSelect>
+          <NativeSelect className="w-full" name="periodo" defaultValue={sp.periodo ?? ""} aria-label="Período">
             <option value="">Qualquer data</option>
             <option value="7">Últimos 7 dias</option>
             <option value="30">Últimos 30 dias</option>
             <option value="90">Últimos 90 dias</option>
-          </select>
-          <button className="rounded bg-primary px-4 py-2 font-semibold text-white sm:col-span-2 lg:col-span-6">
+          </NativeSelect>
+          <Button className="sm:col-span-2 lg:col-span-6" type="submit">
             Filtrar
-          </button>
+          </Button>
         </form>
 
-        {error && <p role="alert" className="rounded bg-red-50 p-3 text-red-800">Não foi possível carregar a vitrine agora.</p>}
+        {error && <Alert variant="destructive"><AlertDescription>Não foi possível carregar a vitrine agora.</AlertDescription></Alert>}
 
         {!error && items.length === 0 ? (
           <div className="rounded border border-dashed border-gray-300 p-8 text-center text-gray-600">

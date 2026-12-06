@@ -7,6 +7,8 @@ import { REPORT_REASONS, type ReportReason } from "@/lib/rules";
 import { formatDate, TYPE_LABEL } from "@/lib/format";
 import Header from "@/components/Header";
 import { resolveReport, unsuspendUser } from "../moderation";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 
 export const metadata = { title: "Denúncias" };
 
@@ -49,7 +51,6 @@ export default async function DenunciasPage() {
     .from("users").select("id,email,full_name,suspended_at,suspended_reason")
     .eq("tenant_id", tenant.id).not("suspended_at", "is", null);
 
-  const btn = "rounded px-3 py-1 text-sm font-semibold";
   return (
     <>
       <Header tenant={tenant} />
@@ -86,17 +87,16 @@ export default async function DenunciasPage() {
                 <div className="flex flex-wrap items-end gap-2">
                   <form action={resolveReport}>
                     <input type="hidden" name="itemId" value={it.id} />
-                    <button name="decision" value="dismiss" className={`${btn} border border-gray-300`}>Ignorar denúncias</button>
+                    <Button type="submit" variant="outline" name="decision" value="dismiss">Ignorar denúncias</Button>
                   </form>
                   <form action={resolveReport}>
                     <input type="hidden" name="itemId" value={it.id} />
-                    <button name="decision" value="remove" className={`${btn} bg-amber-600 text-white`}>Remover anúncio</button>
+                    <Button type="submit" variant="secondary" name="decision" value="remove">Remover anúncio</Button>
                   </form>
                   <form action={resolveReport} className="flex flex-wrap items-end gap-2">
                     <input type="hidden" name="itemId" value={it.id} />
-                    <input name="reason" placeholder="Motivo da suspensão" maxLength={300}
-                      className="rounded border border-gray-300 px-2 py-1 text-sm" />
-                    <button name="decision" value="remove_suspend" className={`${btn} bg-red-700 text-white`}>Remover e suspender autor</button>
+                    <Input name="reason" placeholder="Motivo da suspensão" maxLength={300} className="w-56" />
+                    <Button type="submit" variant="destructive" name="decision" value="remove_suspend">Remover e suspender autor</Button>
                   </form>
                 </div>
               </article>
@@ -116,7 +116,7 @@ export default async function DenunciasPage() {
                 </div>
                 <form action={unsuspendUser}>
                   <input type="hidden" name="userId" value={u.id} />
-                  <button className={`${btn} border border-gray-300`}>Reativar</button>
+                  <Button type="submit" variant="outline">Reativar</Button>
                 </form>
               </li>
             ))}

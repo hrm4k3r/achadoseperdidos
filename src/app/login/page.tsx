@@ -2,6 +2,7 @@ import { getTenant } from "@/lib/tenant";
 import { safeNext } from "@/lib/rules";
 import LoginForm from "./LoginForm";
 
+import { Alert, AlertDescription } from "@/components/ui/alert";
 export default async function LoginPage({
   searchParams,
 }: {
@@ -17,9 +18,9 @@ export default async function LoginPage({
         Enviamos um link de acesso para o seu e-mail. Sem senha.
       </p>
       {erro && (
-        <p role="alert" className="mt-4 rounded bg-red-50 p-3 text-sm text-red-800">
+        <Alert variant="destructive"><AlertDescription>
           O link expirou ou já foi usado. Peça um novo abaixo.
-        </p>
+        </AlertDescription></Alert>
       )}
       <LoginForm tenantId={tenant.id} next={safeNext(next)} />
     </main>

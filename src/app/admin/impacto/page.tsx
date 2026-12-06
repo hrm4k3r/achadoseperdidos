@@ -5,6 +5,7 @@ import { getAdminContext } from "@/lib/admin";
 import { createServerSupabase } from "@/lib/supabase/server";
 import Header from "@/components/Header";
 
+import { Alert, AlertDescription } from "@/components/ui/alert";
 export const metadata = { title: "Impacto" };
 
 type Stats = {
@@ -99,7 +100,7 @@ export default async function ImpactoPage({ searchParams }: { searchParams: Prom
         </nav>
 
         {error || !st ? (
-          <p role="alert" className="rounded bg-red-50 p-3 text-red-800">Não foi possível carregar as métricas agora.</p>
+          <Alert variant="destructive"><AlertDescription>Não foi possível carregar as métricas agora.</AlertDescription></Alert>
         ) : (
           <>
             <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">

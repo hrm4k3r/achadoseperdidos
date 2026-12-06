@@ -6,12 +6,14 @@ import { createServerSupabase } from "@/lib/supabase/server";
 import { formatDate, photoUrl, TYPE_LABEL, whatsappShareUrl } from "@/lib/format";
 import { decideClaim, resolveItem } from "@/app/actions";
 import Header from "@/components/Header";
+import { Badge } from "@/components/ui/badge";
 import ClaimForm from "./ClaimForm";
 import ReportForm from "./ReportForm";
 import TermsGate from "@/components/TermsGate";
 import SuspendedNotice from "@/components/SuspendedNotice";
 import { getAccountStatus } from "@/lib/account";
 
+import { Button } from "@/components/ui/button";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 type Item = {
@@ -102,13 +104,13 @@ export default async function ItemPage({
         <Link href="/" className="text-sm font-semibold text-primary">← Vitrine</Link>
 
         <div>
-          <span className={`rounded px-2 py-1 text-xs font-bold text-white ${item.type === "lost" ? "bg-red-600" : "bg-emerald-600"}`}>
+          <Badge className={`text-white ${item.type === "lost" ? "bg-red-600" : "bg-emerald-600"}`}>
             {TYPE_LABEL[item.type]}
-          </span>
+          </Badge>
           {item.status !== "active" && (
-            <span className="ml-2 rounded bg-gray-200 px-2 py-1 text-xs font-bold">
+            <Badge variant="secondary" className="ml-2">
               {item.status === "claimed" ? "Em andamento" : "Resolvido"}
-            </span>
+            </Badge>
           )}
           <h1 className="mt-2 text-2xl font-bold">{item.title}</h1>
           <p className="text-sm text-gray-600">
@@ -177,8 +179,8 @@ export default async function ItemPage({
                       placeholder="Orientação ao interessado: seu contato ou um Ponto de Apoio para a entrega"
                       className="w-full rounded border border-gray-300 px-2 py-1" />
                     <div className="flex gap-2">
-                      <button name="decision" value="approve" className="rounded bg-emerald-600 px-3 py-1 font-semibold text-white">Aprovar</button>
-                      <button name="decision" value="reject" className="rounded border border-gray-300 px-3 py-1 font-semibold">Recusar</button>
+                      <Button type="submit" name="decision" value="approve">Aprovar</Button>
+                      <Button variant="outline" type="submit" name="decision" value="reject">Recusar</Button>
                     </div>
                   </form>
                 ) : (
@@ -189,7 +191,7 @@ export default async function ItemPage({
             {item.status !== "resolved" && (
               <form action={resolveItem}>
                 <input type="hidden" name="itemId" value={item.id} />
-                <button className="rounded bg-primary px-4 py-2 font-semibold text-white">Marcar como devolvido / resolvido</button>
+                <Button type="submit">Marcar como devolvido / resolvido</Button>
               </form>
             )}
           </section>

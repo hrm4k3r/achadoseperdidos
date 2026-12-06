@@ -8,6 +8,7 @@ import SponsorForm from "./SponsorForm";
 import NeighborhoodsForm from "./NeighborhoodsForm";
 import { deleteRow, toggleRow } from "./actions";
 
+import { Button } from "@/components/ui/button";
 export const metadata = { title: "Administração" };
 
 function RowActions({ table, id, active }: { table: string; id: string; active: boolean }) {
@@ -16,11 +17,11 @@ function RowActions({ table, id, active }: { table: string; id: string; active: 
       <form action={toggleRow}>
         <input type="hidden" name="table" value={table} /><input type="hidden" name="id" value={id} />
         <input type="hidden" name="active" value={String(active)} />
-        <button className="rounded border border-gray-300 px-2 py-1">{active ? "Desativar" : "Ativar"}</button>
+        <Button variant="outline" type="submit">{active ? "Desativar" : "Ativar"}</Button>
       </form>
       <form action={deleteRow}>
         <input type="hidden" name="table" value={table} /><input type="hidden" name="id" value={id} />
-        <button className="rounded border border-red-300 px-2 py-1 text-red-700">Excluir</button>
+        <Button variant="destructive" type="submit">Excluir</Button>
       </form>
     </div>
   );

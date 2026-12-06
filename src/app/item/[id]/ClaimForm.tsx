@@ -3,17 +3,19 @@
 import { useActionState } from "react";
 import { createClaim, type FormState } from "@/app/actions";
 
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 export default function ClaimForm({
   itemId, type, question,
 }: { itemId: string; type: "lost" | "found"; question: string | null }) {
   const [state, action, pending] = useActionState<FormState, FormData>(createClaim, {});
-  const field = "w-full rounded border border-gray-300 px-3 py-2";
 
   if (state.ok) {
     return (
-      <p role="status" className="rounded bg-green-50 p-4 text-green-900">
+      <Alert><AlertDescription>
         Solicitação enviada! Quem publicou será avisado e decidirá como seguir. Acompanhe em <strong>Minhas</strong>.
-      </p>
+      </AlertDescription></Alert>
     );
   }
   return (
@@ -23,18 +25,18 @@ export default function ClaimForm({
       {question && (
         <div>
           <label htmlFor="answer" className="mb-1 block text-sm font-medium">{question}</label>
-          <input id="answer" name="answer" required maxLength={500} className={field} />
+          <Input id="answer" name="answer" required maxLength={500} />
         </div>
       )}
       <div>
         <label htmlFor="contact" className="mb-1 block text-sm font-medium">Seu contato (telefone ou e-mail)</label>
-        <input id="contact" name="contact" required minLength={5} maxLength={200} className={field} />
+        <Input id="contact" name="contact" required minLength={5} maxLength={200} />
         <p className="mt-1 text-xs text-gray-600">Só quem publicou verá seu contato.</p>
       </div>
-      {state.error && <p role="alert" className="text-sm text-red-700">{state.error}</p>}
-      <button disabled={pending} className="w-full rounded bg-primary px-4 py-2 font-semibold text-white disabled:opacity-60">
+      {state.error && <Alert variant="destructive"><AlertDescription>{state.error}</AlertDescription></Alert>}
+      <Button className="w-full" type="submit" disabled={pending}>
         {pending ? "Enviando…" : "Enviar solicitação"}
-      </button>
+      </Button>
     </form>
   );
 }
