@@ -11,7 +11,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 export type TenantRow = {
   id: string; name: string; city: string; state: string; slug: string; custom_domain: string | null;
   logo_url: string | null; primary_color: string; secondary_color: string; plan_status: string;
-  moderation_mode: string; neighborhoods: string[];
+  moderation_mode: string; neighborhoods: string[]; boost_price_cents?: number;
 };
 
 export default function TenantForm({ tenant }: { tenant?: TenantRow }) {
@@ -43,6 +43,10 @@ export default function TenantForm({ tenant }: { tenant?: TenantRow }) {
           <option value="post">Publica direto (denúncia depois)</option>
           <option value="pre">Aprovação prévia (ainda sem efeito)</option>
         </NativeSelect>
+      </label>
+      <label className={l}>Preço do impulsionamento (R$, 72h de destaque)
+        <Input name="boost_price" required inputMode="decimal"
+          defaultValue={((tenant?.boost_price_cents ?? 500) / 100).toFixed(2).replace(".", ",")} />
       </label>
       <label className={`${l} sm:col-span-2`}>Bairros (um por linha)
         <Textarea name="neighborhoods" rows={4} defaultValue={(tenant?.neighborhoods ?? ["Centro"]).join("\n")} />

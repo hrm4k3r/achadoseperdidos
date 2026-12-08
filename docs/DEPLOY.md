@@ -39,3 +39,21 @@ echo "METRICS_SECRET=$S"          # cole na Vercel (Settings → Environment Var
 echo "insert into app_secrets (name, value_hash) values ('metrics', '$(printf %s "$S" | sha256sum | cut -d' ' -f1)') on conflict (name) do update set value_hash = excluded.value_hash;"   # rode no SQL Editor
 ```
 Para trocar o segredo, repita o processo.
+
+## Impulsionamento via Pix (Mercado Pago)
+Sem as variáveis abaixo o botão "Impulsionar" mostra "ainda não disponível" (nada quebra).
+
+1. Rode a migration `0015_boosts_pix.sql` no SQL Editor.
+2. No painel do Mercado Pago (Seu negócio → Configurações → Credenciais), copie o **Access Token** (use o de **teste** primeiro).
+3. Em Webhooks (Suas integrações → sua aplicação), cadastre a URL `https://SEU-APP.vercel.app/api/webhooks/mercadopago` com o evento **Pagamentos** e copie a **assinatura secreta**.
+4. Gere o segredo interno dos pagamentos e grave o hash no banco:
+```bash
+S=$(openssl rand -hex 24)
+echo "PAYMENTS_SECRET=$S"          # cole na Vercel
+echo "insert into app_secrets (name, value_hash) values ('payments', '$(printf %s "$S" | sha256sum | cut -d' ' -f1)') on conflict (name) do update set value_hash = excluded.value_hash;"   # rode no SQL Editor
+```
+5. Na Vercel, configure `MERCADOPAGO_ACCESS_TOKEN`, `MERCADOPAGO_WEBHOOK_SECRET`, `PAYMENTS_SECRET` e faça Redeploy.
+6. Teste com credenciais de teste (comprador de teste) antes de trocar para as de produção.
+
+Observações: o preço é por cidade (`/super`, padrão R$ 5,00); o destaque dura 72h e pagamentos repetidos somam; não há estorno automático;
+o dinheiro cai na conta única do Mercado Pago da plataforma (repasse às cidades é combinado à parte).

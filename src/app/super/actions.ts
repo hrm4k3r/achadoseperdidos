@@ -38,6 +38,8 @@ export async function saveTenant(_p: SuperState, f: FormData): Promise<SuperStat
   const logo = val(f, "logo_url", 500) || null;
   const primary = val(f, "primary_color", 7), secondary = val(f, "secondary_color", 7);
   const plan = val(f, "plan_status", 12), moderation = val(f, "moderation_mode", 4);
+  const priceRaw = val(f, "boost_price", 10).replace(",", ".");
+  const priceCents = /^\d{1,3}(\.\d{1,2})?$/.test(priceRaw) ? Math.round(Number(priceRaw) * 100) : NaN;
   const hoods = parseNeighborhoods(String(f.get("neighborhoods") ?? ""));
 
   if (!name || !city) return { error: "Informe o nome do site e a cidade." };
@@ -47,11 +49,13 @@ export async function saveTenant(_p: SuperState, f: FormData): Promise<SuperStat
   if (!["pre", "post"].includes(moderation)) return { error: "Modo de moderação inválido." };
   if (domain && !DOMAIN.test(domain)) return { error: "Domínio inválido (ex.: achados.suacidade.com.br)." };
   if (logo && !/^https?:\/\//i.test(logo)) return { error: "O logo deve ser um link http(s)." };
+  if (!(priceCents >= 100 && priceCents <= 50000)) return { error: "Preço do impulsionamento deve ficar entre R$ 1,00 e R$ 500,00." };
   if (typeof hoods === "string") return { error: hoods };
 
   const row = {
     name, city, state, custom_domain: domain, logo_url: logo, primary_color: primary, secondary_color: secondary,
     plan_status: plan, moderation_mode: moderation, neighborhoods: hoods,
+    boost_price_cents: priceCents,
   };
 
   if (id) {

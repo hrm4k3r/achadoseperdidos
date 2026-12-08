@@ -13,6 +13,7 @@ type Stats = {
   items_resolved: number; items_archived: number; avg_hours_to_resolve: number | null;
   claims_total: number; claims_approved: number; claims_pending: number; users_total: number; users_new: number;
   reports_open: number; sponsor_views: number; sponsor_clicks: number;
+  boosts_paid?: number; boosts_revenue_cents?: number;
   by_category: { name: string; n: number }[]; by_neighborhood: { name: string; n: number }[];
   weekly: { week: string; n: number }[];
 };
@@ -118,6 +119,13 @@ export default async function ImpactoPage({ searchParams }: { searchParams: Prom
               <Card label="Visualizações de apoiadores" value={st.sponsor_views}
                 hint={`CTR ${pct(st.sponsor_clicks, st.sponsor_views)} · acumulado`} />
               <Card label="Denúncias em aberto" value={st.reports_open} />
+            </section>
+
+            <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <Card label="Impulsionamentos pagos" value={st.boosts_paid ?? 0} hint="Destaques de 72h no período" />
+              <Card label="Receita de impulsionamentos"
+                value={((st.boosts_revenue_cents ?? 0) / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}
+                hint="Valor bruto recebido via Pix" />
             </section>
 
             <section className="rounded-lg border border-gray-200 bg-white p-4">

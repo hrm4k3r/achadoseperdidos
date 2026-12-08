@@ -42,6 +42,11 @@ export default async function MinhasPage() {
                     {TYPE_LABEL[it.type as "lost" | "found"]} · {STATUS[it.status as keyof typeof STATUS]} ·{" "}
                     {formatDate(it.event_date)} · {n} solicitaç{n === 1 ? "ão" : "ões"}
                   </p>
+                  {it.status === "active" && (
+                    <Link href={`/item/${it.id}/impulsionar`} className="mt-1 inline-block text-sm font-semibold text-primary underline">
+                      Impulsionar
+                    </Link>
+                  )}
                 </li>
               );
             })}

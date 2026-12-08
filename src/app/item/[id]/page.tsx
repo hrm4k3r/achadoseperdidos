@@ -154,6 +154,11 @@ export default async function ItemPage({
           >
             Compartilhar no WhatsApp
           </a>
+          {isOwner && item.status === "active" && (
+            <Link href={`/item/${item.id}/impulsionar`} className="rounded bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground">
+              Impulsionar (destaque 72h)
+            </Link>
+          )}
           {item.status !== "resolved" && (
             <a href={`/item/${item.id}/poster?baixar=1`} className="rounded border border-gray-400 px-3 py-2 text-sm font-semibold">
               Baixar cartaz (Stories)

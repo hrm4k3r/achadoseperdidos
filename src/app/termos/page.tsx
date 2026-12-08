@@ -62,7 +62,14 @@ export default async function TermosPage() {
           encontra e pode ser alterado ou interrompido.
         </p>
 
-        <h2 className={h2}>6. Alterações</h2>
+        <h2 className={h2}>6. Impulsionamento (opcional e pago)</h2>
+        <p>
+          Você pode, se quiser, pagar via Pix (processado pelo Mercado Pago) para manter sua ocorrência em destaque no
+          topo da vitrine por 72 horas. O valor é informado antes do pagamento. O destaque aumenta a visibilidade, mas
+          não garante que o item será encontrado ou devolvido. O uso do serviço gratuito não depende do impulsionamento.
+        </p>
+
+        <h2 className={h2}>7. Alterações</h2>
         <p>Estes termos podem mudar. Mudanças relevantes serão informadas no próprio serviço.</p>
       </main>
     </>

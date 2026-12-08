@@ -1,4 +1,4 @@
--- Teste de isolamento multi-tenant (RLS). Rode no SQL Editor do Supabase DEPOIS das migrations 0001–0009.
+-- Teste de isolamento multi-tenant (RLS). Rode no SQL Editor do Supabase DEPOIS das migrations 0001–0015.
 --
 -- Cria dados fictícios (2 cidades, usuários, item), simula cada papel (anon / authenticated com JWT)
 -- e verifica o que cada um consegue ou não fazer. Tudo termina em exceção para desfazer (rollback) os dados:
@@ -19,6 +19,7 @@ declare
   sa uuid := gen_random_uuid();   -- super admin
   sid uuid;                       -- apoiador de teste
   item_a uuid := gen_random_uuid();
+  bid uuid := gen_random_uuid();   -- impulsionamento de teste
   n int := 0;
   c int;
   ok boolean;
@@ -378,6 +379,98 @@ begin
 
   begin perform 1 from sponsor_events limit 1; ok := true; exception when others then ok := false; end;
   if ok then raise exception 'FALHOU: anon lê sponsor_events'; end if; n := n + 1;
+
+
+  -- ---------- IMPULSIONAMENTO (PIX) ----------
+  reset role;
+  update tenants set boost_price_cents = 500 where id = ta;
+  insert into app_secrets (name, value_hash)
+    values ('payments', encode(sha256(convert_to('pagto-teste', 'utf8')), 'hex'))
+    on conflict (name) do update set value_hash = excluded.value_hash;  -- desfeito no rollback final
+
+  set local role authenticated;
+  perform set_config('request.jwt.claims', json_build_object('sub', ua, 'role', 'authenticated')::text, true);
+
+  -- dono não pode se auto-destacar (update nem insert)
+  begin update items set is_featured = true, featured_until = now() + interval '9 days' where id = item_a; ok := true;
+  exception when others then ok := false; end;
+  if ok then raise exception 'FALHOU: dono conseguiu se auto-destacar por update'; end if; n := n + 1;
+
+  begin insert into items (tenant_id, user_id, type, category, title, is_featured)
+        values (ta, ua, 'lost', 'Outros', 'auto-destaque', true); ok := true;
+  exception when others then ok := false; end;
+  if ok then raise exception 'FALHOU: dono criou item já em destaque'; end if; n := n + 1;
+
+  -- cobrança pendente: valor errado, item de outro usuário e item de outra cidade são barrados
+  begin insert into boosts (id, tenant_id, item_id, user_id, amount_cents) values (gen_random_uuid(), ta, item_a, ua, 1); ok := true;
+  exception when others then ok := false; end;
+  if ok then raise exception 'FALHOU: boost com valor diferente do preço da cidade'; end if; n := n + 1;
+
+  begin insert into boosts (id, tenant_id, item_id, user_id, amount_cents, status) values (gen_random_uuid(), ta, item_a, ua, 500, 'paid'); ok := true;
+  exception when others then ok := false; end;
+  if ok then raise exception 'FALHOU: boost criado já como pago'; end if; n := n + 1;
+
+  begin insert into boosts (id, tenant_id, item_id, user_id, amount_cents) values (gen_random_uuid(), ta, item_a, ua2, 500); ok := true;
+  exception when others then ok := false; end;
+  if ok then raise exception 'FALHOU: boost em nome de outro usuário'; end if; n := n + 1;
+
+  insert into boosts (id, tenant_id, item_id, user_id, amount_cents, provider_payment_id)
+    values (bid, ta, item_a, ua, 500, 'pay-123');
+  n := n + 1;
+
+  -- outro usuário do mesmo tenant não pode impulsionar item alheio
+  perform set_config('request.jwt.claims', json_build_object('sub', ua2, 'role', 'authenticated')::text, true);
+  begin insert into boosts (id, tenant_id, item_id, user_id, amount_cents) values (gen_random_uuid(), ta, item_a, ua2, 500); ok := true;
+  exception when others then ok := false; end;
+  if ok then raise exception 'FALHOU: impulsionou item de outro usuário'; end if; n := n + 1;
+
+  select count(*) into c from boosts;
+  if c <> 0 then raise exception 'FALHOU: usuário comum vê boost alheio (%)', c; end if; n := n + 1;
+
+  -- dono não altera o próprio boost
+  perform set_config('request.jwt.claims', json_build_object('sub', ua, 'role', 'authenticated')::text, true);
+  begin update boosts set status = 'paid' where id = bid; ok := true; exception when others then ok := false; end;
+  if ok then
+    select count(*) into c from boosts where id = bid and status = 'paid';
+    if c > 0 then raise exception 'FALHOU: dono marcou o próprio boost como pago'; end if;
+  end if; n := n + 1;
+
+  -- admin da cidade B não vê o boost da cidade A; admin A vê
+  perform set_config('request.jwt.claims', json_build_object('sub', ba, 'role', 'authenticated')::text, true);
+  select count(*) into c from boosts;
+  if c <> 0 then raise exception 'FALHOU: admin de outra cidade vê boost (%)', c; end if; n := n + 1;
+  perform set_config('request.jwt.claims', json_build_object('sub', aa, 'role', 'authenticated')::text, true);
+  select count(*) into c from boosts;
+  if c <> 1 then raise exception 'FALHOU: admin da cidade não vê o boost (%)', c; end if; n := n + 1;
+
+  -- confirmação: só com segredo certo, id do pagamento certo e valor certo (anon = chamada do servidor)
+  reset role;
+  set local role anon;
+  perform set_config('request.jwt.claims', '{"role":"anon"}', true);
+  if confirm_boost_payment(bid, 'pay-123', 500, 'segredo-errado') then raise exception 'FALHOU: confirmou com segredo errado'; end if; n := n + 1;
+  if confirm_boost_payment(bid, 'pay-999', 500, 'pagto-teste') then raise exception 'FALHOU: confirmou com id de pagamento errado'; end if; n := n + 1;
+  if confirm_boost_payment(bid, 'pay-123', 100, 'pagto-teste') then raise exception 'FALHOU: confirmou com valor errado'; end if; n := n + 1;
+  reset role;
+  select count(*) into c from items where id = item_a and is_featured;
+  if c <> 0 then raise exception 'FALHOU: item destacado sem pagamento válido'; end if; n := n + 1;
+
+  set local role anon;
+  perform set_config('request.jwt.claims', '{"role":"anon"}', true);
+  if not confirm_boost_payment(bid, 'pay-123', 500, 'pagto-teste') then raise exception 'FALHOU: confirmação válida foi recusada'; end if; n := n + 1;
+  reset role;
+  select count(*) into c from items where id = item_a and is_featured and featured_until > now() + interval '71 hours';
+  if c <> 1 then raise exception 'FALHOU: destaque de 72h não foi aplicado'; end if; n := n + 1;
+
+  set local role anon;
+  perform set_config('request.jwt.claims', '{"role":"anon"}', true);
+  if not confirm_boost_payment(bid, 'pay-123', 500, 'pagto-teste') then raise exception 'FALHOU: reenvio do aviso deveria ser idempotente'; end if;
+  reset role;
+  select count(*) into c from items where id = item_a and featured_until < now() + interval '73 hours';
+  if c <> 1 then raise exception 'FALHOU: reenvio do aviso estendeu o destaque duas vezes'; end if; n := n + 1;
+
+  begin set local role anon; perform payments_secret_ok('x'); ok := true; exception when others then ok := false; end;
+  reset role;
+  if ok then raise exception 'FALHOU: anon executa payments_secret_ok'; end if; n := n + 1;
 
   reset role;
   raise exception 'OK: todos os % testes de isolamento passaram (dados de teste desfeitos)', n;

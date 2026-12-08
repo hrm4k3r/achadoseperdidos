@@ -13,6 +13,7 @@ export type Tenant = {
   moderation_mode: "pre" | "post";
   plan_status: string;
   neighborhoods: string[];
+  boost_price_cents?: number;
 };
 
 // Tenants de demonstração para desenvolvimento local sem Supabase (cidadea.localhost / cidadeb.localhost).
